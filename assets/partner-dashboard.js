@@ -1009,10 +1009,12 @@
       if (btn) { btn.disabled = false; btn.textContent = label; }
     }
   }
-  $("invoiceModalCloseX").addEventListener("click", closeInvoiceModal);
-  $("invoiceModalCloseBtn").addEventListener("click", closeInvoiceModal);
-  $("invoicePdfModalBtn").addEventListener("click", function () { invoicePdf("download", this); });
-  $("invoicePrintBtn").addEventListener("click", function () { invoicePdf("open", this); });
+  // Null-safe on purpose: a missing button must never stop the rest of the dashboard from loading.
+  function onClickById(id, fn) { var el = $(id); if (el) el.addEventListener("click", fn); }
+  onClickById("invoiceModalCloseX", closeInvoiceModal);
+  onClickById("invoiceModalCloseBtn", closeInvoiceModal);
+  onClickById("invoicePdfModalBtn", function () { invoicePdf("download", this); });
+  onClickById("invoicePrintBtn", function () { invoicePdf("open", this); });
 
   /* ---------- order detail (full-page view) ---------- */
   function fleetOptionsHtml(list, selectedId, kind) {
