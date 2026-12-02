@@ -18,8 +18,9 @@
   var passengers = [];
   var passengersPage = 1;
   var passengersLoaded = false;
-  var BILLING_COMPANIES = ["ShuttleDirect", "Mozio"];
-  var INVOICE_STATUSES = ["generated", "sent", "received", "processing", "paid"];
+  var INVOICE_STATUSES = ["generated", "accepted", "processing", "paid"];
+  var INVOICE_STATUS_LABELS = { generated: "Generated", accepted: "Accepted (in work)", processing: "Processing", paid: "Paid" };
+  var INVOICE_NEXT_LABELS = { generated: "Accept (in work)", accepted: "Mark processing", processing: "Mark paid" };
   var TRIAL_SIMULATE_ACCOUNT_ID = "id656888"; // testing-only toggle, restricted to this one account
 
   function esc(s) {
@@ -41,6 +42,29 @@
       var dt = new Date(d);
       return pad2(dt.getDate()) + "/" + pad2(dt.getMonth() + 1) + "/" + dt.getFullYear();
     } catch (e) { return d; }
+  }
+  function invStatusBadge(status) {
+    return '<span class="badge inv-st-' + esc(status) + '">' + esc(INVOICE_STATUS_LABELS[status] || status) + "</span>";
+  }
+  // Admin invoice block: status timeline, one "next step" button + Back,
+  // and the PDF. The partner sees the status change immediately.
+  function invoiceBlockHtml(inv) {
+    var cur = Math.max(0, INVOICE_STATUSES.indexOf(inv.status));
+    var steps = '<div class="inv-steps">' + INVOICE_STATUSES.map(function (st, i) {
+      return '<div class="inv-step' + (i < cur ? " done" : i === cur ? " now" : "") + '">' + esc(INVOICE_STATUS_LABELS[st]) + "</div>";
+    }).join("") + "</div>";
+    var btns = "";
+    if (cur > 0) btns += '<button type="button" class="minibtn" data-invoice-move="' + inv.id + '" data-invoice-to="' + INVOICE_STATUSES[cur - 1] + '">&larr; Back</button>';
+    if (cur < INVOICE_STATUSES.length - 1) {
+      btns += '<button type="button" class="minibtn ' + (cur === 2 ? "good" : "primary") + '" data-invoice-move="' + inv.id + '" data-invoice-to="' + INVOICE_STATUSES[cur + 1] + '">' + esc(INVOICE_NEXT_LABELS[INVOICE_STATUSES[cur]]) + "</button>";
+    } else {
+      btns += '<span class="badge inv-st-paid">Paid &#10003;</span>';
+    }
+    btns += '<button type="button" class="minibtn" data-invoice-pdf="' + inv.id + '">Download PDF</button>';
+    return '<div class="block"><div class="block-title">Invoice</div>' +
+      '<div class="row-meta">' + esc(inv.invoiceNumber) + " · " + esc(fmtDay(inv.periodStart)) + "–" + esc(fmtDay(inv.periodEnd)) + " · " + invStatusBadge(inv.status) + "</div>" +
+      steps +
+      '<div style="margin-top:4px;display:flex;align-items:center;gap:8px;flex-wrap:wrap;">' + btns + "</div></div>";
   }
   function badge(status) {
     return '<span class="badge badge-' + esc(status) + '">' + esc(status) + "</span>";
@@ -475,19 +499,6 @@
       '<button type="button" class="minibtn ghost-crit" data-partner-delete="' + p.id + '" data-partner-name="' + esc(p.companyName) + '" style="margin-left:auto;">Delete partner</button>' +
       "</div></div>" +
       '<div class="block"><div class="block-title">Billing &amp; payment</div>' +
-      '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px;">' +
-      '<label style="font-size:12.5px;color:var(--ink-2);">Billing company' +
-      '<select data-billing-company="' + p.id + '" style="margin-left:6px;width:170px;">' +
-      '<option value="">—</option>' +
-      BILLING_COMPANIES.map(function (c) {
-        return '<option value="' + esc(c) + '"' + (p.billingCompany === c ? " selected" : "") + ">" + esc(c) + "</option>";
-      }).join("") +
-      "</select></label>" +
-      '<label style="font-size:12.5px;color:var(--ink-2);">Invoice email' +
-      '<input type="email" data-billing-email="' + p.id + '" value="' + esc(p.billingEmail || "") + '" placeholder="billing@partner.com" style="margin-left:6px;width:200px;">' +
-      "</label>" +
-      '<button type="button" class="minibtn" data-billing-save="' + p.id + '">Save</button>' +
-      "</div>" +
       '<div class="row-meta" style="margin-bottom:6px;">Payment details (editable here, or by the partner in their own account — same record, last save wins)</div>' +
       '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">' +
       '<label style="font-size:12.5px;color:var(--ink-2);">Account holder' +
@@ -542,18 +553,7 @@
       fileChooserHtml("price-list-file-" + p.id, "data-price-list-file", p.id, ".pdf,.doc,.docx,.xls,.xlsx,.jpg,.jpeg,.png") +
       '<button type="button" class="minibtn" data-price-list-upload="' + p.id + '">Upload price list</button>' +
       "</div></div>" +
-      (d.invoice
-        ? '<div class="block"><div class="block-title">Invoice</div>' +
-          '<div class="row-meta">' + esc(d.invoice.invoiceNumber) + " · " + esc(fmtDay(d.invoice.periodStart)) + "–" + esc(fmtDay(d.invoice.periodEnd)) + " · " + badge(d.invoice.status) + "</div>" +
-          '<div style="margin-top:8px;display:flex;align-items:center;gap:8px;flex-wrap:wrap;">' +
-          '<select data-invoice-status="' + d.invoice.id + '">' +
-          INVOICE_STATUSES.map(function (s) {
-            return '<option value="' + s + '"' + (d.invoice.status === s ? " selected" : "") + ">" + esc(s) + "</option>";
-          }).join("") +
-          "</select>" +
-          '<button type="button" class="minibtn" data-invoice-status-save="' + d.invoice.id + '">Save</button>' +
-          "</div></div>"
-        : "") +
+      (d.invoice ? invoiceBlockHtml(d.invoice) : "") +
       '<div class="block"><div class="block-title">Company documents</div>' + docList(d.company.documents) + "</div>" +
       vehicleBlocks +
       driverBlocks +
@@ -858,29 +858,13 @@
   });
 
   $("partnerDetailView").addEventListener("click", async function (e) {
-    var saveBilling = e.target.closest("[data-billing-save]");
     var savePay = e.target.closest("[data-pay-save]");
     var uploadContract = e.target.closest("[data-contract-upload]");
     var uploadPriceList = e.target.closest("[data-price-list-upload]");
-    var saveInvoiceStatus = e.target.closest("[data-invoice-status-save]");
-    if (!saveBilling && !savePay && !uploadContract && !uploadPriceList && !saveInvoiceStatus) return;
+    var moveInvoice = e.target.closest("[data-invoice-move]");
+    var invoicePdfBtn = e.target.closest("[data-invoice-pdf]");
+    if (!savePay && !uploadContract && !uploadPriceList && !moveInvoice && !invoicePdfBtn) return;
     e.stopPropagation();
-
-    if (saveBilling) {
-      var bpid = Number(saveBilling.getAttribute("data-billing-save"));
-      var companySel = document.querySelector('[data-billing-company="' + bpid + '"]');
-      var emailInput = document.querySelector('[data-billing-email="' + bpid + '"]');
-      try {
-        await api("/api/admin/billing-settings", {
-          method: "POST", headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ id: bpid, billingCompany: companySel ? companySel.value : "", billingEmail: emailInput ? emailInput.value.trim() : "" })
-        });
-        refreshDetail(bpid);
-      } catch (err) {
-        alert("Could not save billing settings. Try again.");
-      }
-      return;
-    }
 
     if (savePay) {
       var ppid = Number(savePay.getAttribute("data-pay-save"));
@@ -943,17 +927,39 @@
       return;
     }
 
-    if (saveInvoiceStatus) {
-      var invId = Number(saveInvoiceStatus.getAttribute("data-invoice-status-save"));
-      var statusSel = document.querySelector('[data-invoice-status="' + invId + '"]');
+    if (moveInvoice) {
+      var invId = Number(moveInvoice.getAttribute("data-invoice-move"));
+      moveInvoice.disabled = true;
       try {
         await api("/api/admin/invoice-status", {
           method: "POST", headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ id: invId, status: statusSel ? statusSel.value : "" })
+          body: JSON.stringify({ id: invId, status: moveInvoice.getAttribute("data-invoice-to") })
         });
         refreshDetail(openId);
       } catch (err) {
-        alert("Could not save the invoice status. Try again.");
+        moveInvoice.disabled = false;
+        alert("Could not change the invoice status. Try again.");
+      }
+      return;
+    }
+
+    if (invoicePdfBtn) {
+      var origLabel = invoicePdfBtn.textContent;
+      invoicePdfBtn.disabled = true; invoicePdfBtn.textContent = "…";
+      try {
+        if (!window.InvoicePdf) {
+          await new Promise(function (resolve, reject) {
+            var sc = document.createElement("script");
+            sc.src = "/assets/invoice-pdf.js"; sc.onload = resolve; sc.onerror = reject;
+            document.head.appendChild(sc);
+          });
+        }
+        var res = await api("/api/admin/invoice-doc?partnerId=" + encodeURIComponent(openId));
+        await window.InvoicePdf.download(res.doc);
+      } catch (err) {
+        alert("Could not create the PDF. Try again.");
+      } finally {
+        invoicePdfBtn.disabled = false; invoicePdfBtn.textContent = origLabel;
       }
     }
   });

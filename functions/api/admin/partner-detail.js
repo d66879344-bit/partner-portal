@@ -1,5 +1,6 @@
 import { getHidePassengerData } from "../../_lib/partner-privacy.js";
 import { checkAdminSecret } from "../../_lib/auth.js";
+import { normStatus as normInvoiceStatus } from "../../_lib/invoice-doc.js";
 import { getGroupId, getPinnedInstance } from "../../_lib/whatsapp.js";
 
 function docShape(d) {
@@ -55,7 +56,7 @@ export async function onRequestGet(context) {
   let invoice = null;
   try {
     invoice = await env.DB.prepare(
-      "SELECT id, invoice_number, period_start, period_end, status, generated_at, sent_at FROM invoices WHERE partner_id = ? ORDER BY id DESC LIMIT 1"
+      "SELECT id, invoice_number, period_start, period_end, status, generated_at FROM invoices WHERE partner_id = ? ORDER BY id DESC LIMIT 1"
     ).bind(id).first();
   } catch (e) {
     invoice = null;
@@ -128,9 +129,8 @@ export async function onRequestGet(context) {
           invoiceNumber: invoice.invoice_number,
           periodStart: invoice.period_start,
           periodEnd: invoice.period_end,
-          status: invoice.status,
+          status: normInvoiceStatus(invoice.status),
           generatedAt: invoice.generated_at,
-          sentAt: invoice.sent_at,
         }
       : null,
     vehicles,

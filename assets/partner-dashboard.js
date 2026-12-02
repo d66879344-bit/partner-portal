@@ -13,6 +13,7 @@
   var ordersPage = 1;
   var financePage = 1;
   var lastInvoice = null;
+  var lastInvoiceDoc = null;
   var trialEnded = false;
   var lastReferrals = { accountId: null, bonusByCurrency: {}, referredPartners: [] };
   var STAGES = [
@@ -864,11 +865,16 @@
       return;
     }
     el.innerHTML =
-      '<div class="invoice-card-left"><span class="badge badge-' + esc(lastInvoice.status) + '">' + esc(invStatusLabel(lastInvoice.status)) + '</span>' +
+      '<div class="invoice-card-left"><span class="badge inv-st-' + esc(lastInvoice.status) + '">' + esc(invStatusLabel(lastInvoice.status)) + '</span>' +
       '<span class="invoice-card-num">' + esc(lastInvoice.invoiceNumber || "") + "</span></div>" +
-      '<div><button type="button" class="minibtn" id="invoiceViewBtn">' + esc(window.I18N ? I18N.t("btn_view_invoice") : "View Invoice") + "</button></div>";
+      '<div style="display:flex;gap:8px;flex-wrap:wrap;">' +
+        '<button type="button" class="minibtn" id="invoiceViewBtn">' + esc(window.I18N ? I18N.t("btn_view_invoice") : "View Invoice") + "</button>" +
+        '<button type="button" class="minibtn good" id="invoicePdfBtn">' + esc(window.I18N ? I18N.t("btn_download_pdf") : "Download PDF") + "</button>" +
+      "</div>";
     var viewBtn = $("invoiceViewBtn");
     if (viewBtn) viewBtn.addEventListener("click", function () { openInvoiceModal(); });
+    var pdfBtn = $("invoicePdfBtn");
+    if (pdfBtn) pdfBtn.addEventListener("click", function () { invoicePdf("download", pdfBtn); });
   }
 
   async function loadInvoice() {
@@ -876,6 +882,7 @@
       var data = await api("/api/partner/invoice");
       trialEnded = !!data.trialEnded;
       lastInvoice = data.invoice || null;
+      lastInvoiceDoc = data.doc || null;
       renderInvoiceCard();
     } catch (e) { /* non-critical secondary panel */ }
   }
@@ -888,11 +895,11 @@
     try {
       var data = await api("/api/partner/invoice", { method: "POST", json: true, body: JSON.stringify({ action: "generate" }) });
       lastInvoice = data.invoice;
+      lastInvoiceDoc = data.doc || null;
       renderInvoiceCard();
       openInvoiceModal();
     } catch (e) {
-      var key = e && e.data && e.data.error === "missing_billing_details" ? "invoice_err_missing_billing"
-        : e && e.data && e.data.error === "missing_payment_details" ? "invoice_err_missing_payment"
+      var key = e && e.data && e.data.error === "missing_payment_details" ? "invoice_err_missing_payment"
         : "invoice_err_generic";
       if (statusEl) {
         statusEl.textContent = window.I18N ? I18N.t(key) : "Could not generate the invoice.";
@@ -902,23 +909,27 @@
     }
   }
 
-  function invoiceLineItemsHtml() {
-    if (!lastInvoice) return "";
-    var start = lastInvoice.periodStart, end = lastInvoice.periodEnd;
-    var trips = lastOrders.filter(function (o) {
-      return o.status === "completed" && o.orderDate >= start && o.orderDate <= end;
-    }).slice().sort(function (a, b) { return (a.orderDate || "") < (b.orderDate || "") ? -1 : 1; });
+  var INV_STEPS = ["generated", "accepted", "processing", "paid"];
+  function invStepsHtml(status) {
+    var cur = Math.max(0, INV_STEPS.indexOf(status));
+    return '<div class="inv-steps">' + INV_STEPS.map(function (st, i) {
+      return '<div class="inv-step' + (i < cur ? " done" : i === cur ? " now" : "") + '">' + esc(invStatusLabel(st)) + "</div>";
+    }).join("") + "</div>";
+  }
 
+  function invoiceLineItemsHtml() {
+    var doc = lastInvoiceDoc;
+    if (!doc) return "";
+    var trips = doc.trips || [];
     var totals = {};
-    var rows = trips.map(function (o) {
-      var amt = o.price ? Number(o.price) : 0;
-      var cur = o.currency || "";
-      if (o.price) totals[cur] = (totals[cur] || 0) + amt;
-      return "<tr><td>" + esc(fmtDay(o.orderDate)) + "</td><td>" + esc(o.pickup) + " → " + esc(o.dropoff) + (o.lateCancel ? " " + lateCancelTag() : "") + "</td><td>" +
-        esc(o.vehicleType || "—") + '</td><td class="num">' + (o.price ? esc(o.price) : "—") + "</td></tr>";
+    var rows = trips.map(function (t) {
+      var cur = t.currency || "";
+      if (t.price != null) totals[cur] = (totals[cur] || 0) + Number(t.price);
+      return "<tr><td>" + esc(fmtDay(t.date)) + "</td><td>" + esc(t.pickup) + " → " + esc(t.dropoff) + (t.lateCancel ? " " + lateCancelTag() : "") + "</td><td>" +
+        esc(t.vehicle || "—") + '</td><td class="num">' + (t.price != null ? esc(Number(t.price).toFixed(2)) + " " + esc(cur) : "—") + "</td></tr>";
     }).join("");
     var totalLabel = Object.keys(totals).sort().map(function (cur) {
-      return totals[cur].toLocaleString(undefined, { maximumFractionDigits: 2 }) + " " + cur;
+      return totals[cur].toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + " " + cur;
     }).join(" + ") || "—";
 
     return '<table class="invoice-table"><thead><tr><th>' +
@@ -931,23 +942,28 @@
 
   function openInvoiceModal() {
     if (!lastInvoice) return;
-    var inv = lastInvoice;
+    var inv = lastInvoice, doc = lastInvoiceDoc || {}, iss = doc.issuer || {}, sup = doc.supplier || {};
+    var issLines = (iss.lines || []).map(function (l) { return '<div class="invoice-party-line">' + esc(l) + "</div>"; }).join("");
+    var supLines = [sup.accountId ? (window.I18N ? I18N.t("invoice_party_account") : "Partner account") + " · " + sup.accountId : "", sup.location, sup.email, sup.phone]
+      .filter(Boolean).map(function (l) { return '<div class="invoice-party-line">' + esc(l) + "</div>"; }).join("");
     var body =
       '<div class="invoice-head">' +
-        "<div><div class=\"invoice-issuer-name\">" + esc(inv.billingCompany || "") + "</div></div>" +
+        '<div><div class="invoice-issuer-name" style="color:' + esc(iss.brand || "inherit") + ';">' + esc(iss.name || inv.billingCompany || "") + "</div></div>" +
         '<div><div class="invoice-title">' + esc(window.I18N ? I18N.t("invoice_modal_title") : "Invoice") + '</div>' +
         '<div class="invoice-meta">' +
-          "<div>" + esc(window.I18N ? I18N.t("invoice_status_label") : "Status") + ' <span class="badge badge-' + esc(inv.status) + '">' + esc(invStatusLabel(inv.status)) + "</span></div>" +
+          "<div>" + esc(window.I18N ? I18N.t("invoice_status_label") : "Status") + ' <span class="badge inv-st-' + esc(inv.status) + '">' + esc(invStatusLabel(inv.status)) + "</span></div>" +
           "<div>" + esc(window.I18N ? I18N.t("invoice_no_label") : "No.") + " <b>" + esc(inv.invoiceNumber || "") + "</b></div>" +
           "<div>" + esc(window.I18N ? I18N.t("invoice_issued_label") : "Issued") + " <b>" + esc(fmtDay(inv.generatedAt)) + "</b></div>" +
           "<div>" + esc(window.I18N ? I18N.t("invoice_period_label") : "Period") + " <b>" + esc(fmtDay(inv.periodStart)) + "–" + esc(fmtDay(inv.periodEnd)) + "</b></div>" +
-          "<div>" + esc(window.I18N ? I18N.t("invoice_sent_to_label") : "Sent to") + " <b>" + esc(inv.billingEmail || "") + "</b></div>" +
         "</div></div>" +
       "</div>" +
+      invStepsHtml(inv.status) +
       '<div class="invoice-parties">' +
-        '<div class="invoice-party"><div class="invoice-party-label">' + esc(window.I18N ? I18N.t("invoice_party_summary") : "Trial period summary") + '</div>' +
-          '<div class="invoice-party-name">' + esc(me ? me.companyName : "") + '</div>' +
-          '<div class="invoice-party-line">' + esc(window.I18N ? I18N.t("invoice_party_account") : "Partner account") + " · " + esc(me ? me.accountId || "" : "") + "</div>" +
+        '<div class="invoice-party"><div class="invoice-party-label">' + esc(window.I18N ? I18N.t("invoice_party_supplier") : "Supplier (partner)") + '</div>' +
+          '<div class="invoice-party-name">' + esc(sup.companyName || (me ? me.companyName : "")) + '</div>' + supLines +
+        "</div>" +
+        '<div class="invoice-party"><div class="invoice-party-label">' + esc(window.I18N ? I18N.t("invoice_party_billto") : "Bill to") + '</div>' +
+          '<div class="invoice-party-name">' + esc(iss.legal || iss.name || "") + '</div>' + issLines +
         "</div>" +
         '<div class="invoice-party"><div class="invoice-party-label">' + esc(window.I18N ? I18N.t("invoice_party_payto") : "Pay to") + '</div>' +
           '<div class="invoice-party-name">' + esc(inv.payAccountHolder || "") + '</div>' +
@@ -961,28 +977,42 @@
         "<span>" + esc(window.I18N ? I18N.t("invoice_foot_after_trial") : "Trips completed after the trial period are not included on this invoice.") + "</span>" +
       "</div>";
     $("invoiceModalBody").innerHTML = body;
-    $("invoiceSendBtn").hidden = inv.status !== "generated";
     $("invoiceModal").hidden = false;
   }
   function closeInvoiceModal() {
     if ($("invoiceModal")) $("invoiceModal").hidden = true;
   }
+
+  // PDF: "download" saves the file, "open" shows it in a new tab (for printing).
+  // The PDF code and fonts are loaded only when one of these is clicked.
+  function loadScriptOnce(src) {
+    return new Promise(function (resolve, reject) {
+      if (window.InvoicePdf) return resolve();
+      var sc = document.createElement("script");
+      sc.src = src; sc.onload = function () { resolve(); }; sc.onerror = function () { reject(new Error("script")); };
+      document.head.appendChild(sc);
+    });
+  }
+  async function invoicePdf(mode, btn) {
+    if (!lastInvoiceDoc) return;
+    // For "open", the tab must be created right inside the click, before any await.
+    var preWin = null;
+    if (mode === "open") { try { preWin = window.open("", "_blank"); } catch (e) { preWin = null; } }
+    var label = btn ? btn.textContent : "";
+    if (btn) { btn.disabled = true; btn.textContent = "…"; }
+    try {
+      await loadScriptOnce("/assets/invoice-pdf.js");
+      await window.InvoicePdf[mode](lastInvoiceDoc, preWin);
+    } catch (e) {
+      alert(window.I18N ? I18N.t("invoice_pdf_err") : "Could not create the PDF. Please try again.");
+    } finally {
+      if (btn) { btn.disabled = false; btn.textContent = label; }
+    }
+  }
   $("invoiceModalCloseX").addEventListener("click", closeInvoiceModal);
   $("invoiceModalCloseBtn").addEventListener("click", closeInvoiceModal);
-  $("invoiceSendBtn").addEventListener("click", async function () {
-    this.disabled = true;
-    try {
-      var data = await api("/api/partner/invoice", { method: "POST", json: true, body: JSON.stringify({ action: "send" }) });
-      lastInvoice = data.invoice;
-      renderInvoiceCard();
-      openInvoiceModal();
-    } catch (e) {
-      this.disabled = false;
-      var reason = e && e.data && (e.data.reason || e.data.error);
-      var key = reason === "email_not_configured" ? "invoice_send_err_not_configured" : "invoice_send_err_generic";
-      alert(window.I18N ? I18N.t(key) : "Could not send the invoice email. Please try again later.");
-    }
-  });
+  $("invoicePdfModalBtn").addEventListener("click", function () { invoicePdf("download", this); });
+  $("invoicePrintBtn").addEventListener("click", function () { invoicePdf("open", this); });
 
   /* ---------- order detail (full-page view) ---------- */
   function fleetOptionsHtml(list, selectedId, kind) {

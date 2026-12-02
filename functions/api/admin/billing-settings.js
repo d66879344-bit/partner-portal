@@ -1,10 +1,10 @@
 import { checkAdminSecret } from "../../_lib/auth.js";
 
 // Admin sets, per partner, which of our own billing entities issues their
-// invoice and the address it's emailed to. Read by functions/api/partner/invoice.js
-// at the moment an invoice is generated (snapshotted onto the invoice row).
+// invoice. (Invoices are no longer emailed; the entity is normally taken from
+// the partner's organization tag.) Read by functions/api/partner/invoice.js
+// at the moment an invoice is generated.
 const BILLING_COMPANIES = ["ShuttleDirect", "Mozio"];
-const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 export async function onRequestPost(context) {
   const { request, env } = context;
@@ -20,13 +20,10 @@ export async function onRequestPost(context) {
     const billingCompany = rawCompany && BILLING_COMPANIES.indexOf(rawCompany) !== -1 ? rawCompany : null;
     if (rawCompany && billingCompany === null) return Response.json({ error: "invalid_billing_company" }, { status: 400 });
 
-    const rawEmail = (body.billingEmail || "").toString().trim().toLowerCase();
-    if (rawEmail && !EMAIL_RE.test(rawEmail)) return Response.json({ error: "invalid_billing_email" }, { status: 400 });
-
-    await env.DB.prepare("UPDATE partners SET billing_company = ?, billing_email = ? WHERE id = ?")
-      .bind(billingCompany, rawEmail || null, id)
+    await env.DB.prepare("UPDATE partners SET billing_company = ? WHERE id = ?")
+      .bind(billingCompany, id)
       .run();
-    return Response.json({ ok: true, billingCompany, billingEmail: rawEmail || null });
+    return Response.json({ ok: true, billingCompany });
   } catch (e) {
     return Response.json({ error: "server_error" }, { status: 500 });
   }
