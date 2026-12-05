@@ -258,7 +258,7 @@
       return o.status === "completed" && o.price != null && o.price !== "" && !isNaN(p) && p > 0;
     });
     if (pool.length < RP_MIN_PRICE_HISTORY) {
-      return { price: rpRandomInt(28, 190), currency: rpRandom(RP_DEFAULT_CURRENCIES) };
+      return { price: rpRandomInt(28, 190), currency: (me && me.country === "CH") ? "CHF" : rpRandom(RP_DEFAULT_CURRENCIES) };
     }
     var sample = rpRandom(pool);
     var base = parseFloat(sample.price);
@@ -270,7 +270,7 @@
   function rpGenerateTrip() {
     var airports = rpAirportsForMe();
     var city = (me && me.serviceCity) || (airports[0] && airports[0][2]) || "the city";
-    var vehicles = (window.VEHICLE_TYPES && window.VEHICLE_TYPES.length) ? window.VEHICLE_TYPES : ["Economy Sedan"];
+    var vehicles = (window.VEHICLE_TYPES && window.VEHICLE_TYPES.length) ? window.VEHICLE_TYPES : ["Sedan"];
     var airport = airports.length ? rpRandom(airports) : null;
     var airportLabel = airport ? (airport[1] + " (" + airport[0] + ")") : "the airport";
     var toAirport = Math.random() < 0.5;

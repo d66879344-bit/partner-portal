@@ -1177,7 +1177,7 @@
   /* ---------- order currency: auto-fill from the selected partner's country ---------- */
   var currencyManual = false;
   var COUNTRY_CURRENCY = {
-    GB: "GBP", US: "USD", CA: "CAD", AU: "AUD",
+    GB: "GBP", US: "USD", CA: "CAD", AU: "AUD", CH: "CHF", LI: "CHF",
     AT: "EUR", BE: "EUR", CY: "EUR", EE: "EUR", FI: "EUR", FR: "EUR", DE: "EUR", GR: "EUR",
     IE: "EUR", IT: "EUR", LV: "EUR", LT: "EUR", LU: "EUR", MT: "EUR", NL: "EUR", PT: "EUR",
     SK: "EUR", SI: "EUR", ES: "EUR", HR: "EUR"
@@ -2107,7 +2107,7 @@
       '<div class="field" style="min-width:140px;flex:1 1 140px;margin-bottom:0;"><label>Passenger phone</label><input type="text" data-edit-field="passengerPhone" value="' + esc(o.passengerPhone || "") + '"></div>' +
       '<div class="field" style="min-width:100px;flex:1 1 100px;margin-bottom:0;"><label>Price</label><input type="text" inputmode="decimal" data-edit-field="price" value="' + esc(o.price || "") + '"></div>' +
       '<div class="field" style="min-width:120px;flex:1 1 120px;margin-bottom:0;"><label>Currency</label><select data-edit-field="currency">' +
-      ["EUR", "USD", "GBP"].map(function (c) { return '<option value="' + c + '"' + (c === o.currency ? " selected" : "") + '>' + c + "</option>"; }).join("") +
+      ["EUR", "USD", "GBP", "CHF"].map(function (c) { return '<option value="' + c + '"' + (c === o.currency ? " selected" : "") + '>' + c + "</option>"; }).join("") +
       "</select></div>" +
       '<div class="field" style="min-width:220px;flex:1 1 220px;margin-bottom:0;"><label>Meet &amp; greet</label><input type="text" data-edit-field="meetGreet" value="' + esc(o.meetGreet || "") + '"></div>' +
       '<div class="field" style="min-width:220px;flex:1 1 220px;margin-bottom:0;"><label>Additional instructions</label><input type="text" data-edit-field="notes" value="' + esc(o.notes || "") + '"></div>' +
@@ -2134,7 +2134,7 @@
         '<div class="field" style="min-width:110px;flex:1 1 110px;margin-bottom:0;"><label>Pickup time</label><input type="time" data-reassign-field="orderTime" value="' + esc(o.orderTime || "") + '"></div>' +
         '<div class="field" style="min-width:100px;flex:1 1 100px;margin-bottom:0;"><label>Price</label><input type="text" data-reassign-field="price" value="' + esc(o.price || "") + '"></div>' +
         '<div class="field" style="min-width:140px;flex:1 1 140px;margin-bottom:0;"><label>Currency</label><select data-reassign-field="currency">' +
-        ["EUR", "USD", "GBP"].map(function (c) { return '<option value="' + c + '"' + (c === o.currency ? " selected" : "") + '>' + c + "</option>"; }).join("") +
+        ["EUR", "USD", "GBP", "CHF"].map(function (c) { return '<option value="' + c + '"' + (c === o.currency ? " selected" : "") + '>' + c + "</option>"; }).join("") +
         "</select></div>" +
         '<div style="flex:1 1 100%;display:flex;align-items:center;gap:10px;">' +
         '<button type="button" class="minibtn good" data-order-reassign="' + o.id + '">Reassign &amp; offer to new partner</button>' +

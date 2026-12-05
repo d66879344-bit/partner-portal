@@ -1,7 +1,8 @@
 // Shared list of vehicle-type categories offered in the admin "Create order" form.
 // Edit this list any time — it's plain data, nothing else depends on the exact wording.
 window.VEHICLE_TYPES = [
-  "Economy Sedan (up to 3 pax)",
+  "Sedan (up to 3 pax)",
+  "Electric Sedan (up to 3 pax)",
   "Business Sedan (up to 3 pax)",
   "SUV (up to 4 pax)",
   "Business SUV (up to 4 pax)",
