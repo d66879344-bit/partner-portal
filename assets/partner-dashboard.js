@@ -2081,10 +2081,23 @@
     ]);
   })();
 
-  /* ---------- live updates: poll orders every 5s, pause while the tab is hidden ---------- */
-  var POLL_MS = 5000;
+  /* ---------- live updates: poll orders every 30s, pause while the tab is hidden ----------
+     (This used to be every 5s. Each refresh reads from the database, which has a daily limit on rows
+     read, so frequent refreshes of tabs left open all day used the limit up. When nobody touches
+     the page for 5 minutes it refreshes only every 2 minutes.) */
+  var POLL_MS = 30000;
+  var IDLE_AFTER_MS = 5 * 60000;
+  var IDLE_POLL_MS = 2 * 60000;
+  var lastActive = Date.now();
+  var lastPollAt = 0;
+  ["mousemove", "keydown", "click", "touchstart", "scroll"].forEach(function (ev) {
+    document.addEventListener(ev, function () { lastActive = Date.now(); }, { passive: true });
+  });
   var pollTimer = setInterval(function () {
     if (document.hidden) return;
+    var now = Date.now();
+    if (now - lastActive > IDLE_AFTER_MS && now - lastPollAt < IDLE_POLL_MS) return;
+    lastPollAt = now;
     loadOrders(true);
   }, POLL_MS);
   document.addEventListener("visibilitychange", function () {

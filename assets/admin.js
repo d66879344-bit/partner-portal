@@ -2487,16 +2487,29 @@
     }
   } catch (e) {}
 
-  /* ---------- live updates: poll orders every 5s, pause while the tab is hidden ---------- */
-  var POLL_MS = 5000;
+  /* ---------- live updates: poll orders every 30s, pause while the tab is hidden ----------
+     (This used to be every 5s. Each refresh reads the whole orders table from the database, and the
+     database has a daily limit on rows read, so frequent refreshes of a tab left open all day
+     used the limit up. When nobody touches the page for 5 minutes it refreshes only every 2 minutes.) */
+  var POLL_MS = 30000;
+  var IDLE_AFTER_MS = 5 * 60000;
+  var IDLE_POLL_MS = 2 * 60000;
+  var lastActive = Date.now();
+  var lastPollAt = 0;
+  ["mousemove", "keydown", "click", "touchstart", "scroll"].forEach(function (ev) {
+    document.addEventListener(ev, function () { lastActive = Date.now(); }, { passive: true });
+  });
   var pollTicks = 0;
   var pollTimer = setInterval(function () {
     if ($("panelsWrap").hidden || document.hidden) return;
+    var now = Date.now();
+    if (now - lastActive > IDLE_AFTER_MS && now - lastPollAt < IDLE_POLL_MS) return;
+    lastPollAt = now;
     loadOrders(true);
     // Partners change less often (new uploads / registrations), so refresh
-    // them quietly about every 30s to keep the "to review" flags current.
+    // them quietly about every minute to keep the "to review" flags current.
     // Skipped while a partner's detail is open so a refresh never wipes what's being typed there.
-    if (++pollTicks % 6 === 0 && openId == null) loadPartners(true);
+    if (++pollTicks % 2 === 0 && openId == null) loadPartners(true);
   }, POLL_MS);
   document.addEventListener("visibilitychange", function () {
     if (!document.hidden && !$("panelsWrap").hidden) loadOrders(true);
