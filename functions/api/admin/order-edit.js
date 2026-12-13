@@ -2,6 +2,7 @@ import { checkAdminSecret } from "../../_lib/auth.js";
 import { notifyText, orderChangesMessage, flightTimeChangedMessage } from "../../_lib/whatsapp.js";
 import { buildChanges, withinWindow } from "../../_lib/order-changes.js";
 import { ensureFlightColumns, computePickupManual, WHATSAPP_ON_FLIGHT_CHANGE } from "../../_lib/flight-track.js";
+import { ensureSpecialColumn } from "../../_lib/special-ride.js";
 
 // Edits an order's trip details in place, regardless of its current status —
 // new, accepted, completed, declined, cancelled, no-show, anything. This never
@@ -94,6 +95,16 @@ export async function onRequestPost(context) {
         passengerName, passengerPhone, meetGreet, price, currency, notes,
         id
       ).run();
+    }
+
+    // Special ride switch: changeable only while the order is still a draft or offered, because once
+    // the partner has accepted it the chosen driver and vehicle are part of the agreement.
+    if (body.specialRide !== undefined && (order.status === "draft" || order.status === "offered")) {
+      try {
+        if (await ensureSpecialColumn(env.DB)) {
+          await env.DB.prepare("UPDATE orders SET special_ride = ? WHERE id = ?").bind(body.specialRide ? 1 : 0, id).run();
+        }
+      } catch (e) {}
     }
 
     // Buffer time (flight arrival -> pickup) and whether the pickup was typed by hand.

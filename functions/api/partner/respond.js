@@ -1,6 +1,7 @@
 import { getPartnerId } from "../../_lib/auth.js";
 import { notifySheet } from "../../_lib/sheet-sync.js";
 import { computeTrial } from "../../_lib/trial.js";
+import { isSpecialRide } from "../../_lib/special-ride.js";
 
 export async function onRequestPost(context) {
   const { request, env } = context;
@@ -32,9 +33,27 @@ export async function onRequestPost(context) {
       if (!trial.ended) return Response.json({ error: "decline_not_allowed_in_trial" }, { status: 403 });
     }
 
+    // Special ride: accepting needs a driver AND a vehicle, both from this partner's own fleet. Enforced here,
+    // not only by disabling the button. They are saved together with the acceptance.
+    let specialDriverId = null, specialVehicleId = null;
+    if (action === "accept" && (await isSpecialRide(env.DB, id))) {
+      specialDriverId = body.driverId ? Number(body.driverId) : 0;
+      specialVehicleId = body.vehicleId ? Number(body.vehicleId) : 0;
+      if (!specialDriverId || !specialVehicleId) return Response.json({ error: "special_needs_driver_vehicle" }, { status: 400 });
+      const d = await env.DB.prepare("SELECT id FROM drivers WHERE id = ? AND partner_id = ?").bind(specialDriverId, partnerId).first();
+      if (!d) return Response.json({ error: "invalid_driver" }, { status: 400 });
+      const v = await env.DB.prepare("SELECT id FROM vehicles WHERE id = ? AND partner_id = ?").bind(specialVehicleId, partnerId).first();
+      if (!v) return Response.json({ error: "invalid_vehicle" }, { status: 400 });
+    }
+
     const newStatus = action === "accept" ? "accepted" : "declined";
-    await env.DB.prepare("UPDATE orders SET status = ?, responded_at = datetime('now') WHERE id = ?")
-      .bind(newStatus, id).run();
+    if (specialDriverId) {
+      await env.DB.prepare("UPDATE orders SET status = ?, responded_at = datetime('now'), driver_id = ?, vehicle_id = ? WHERE id = ?")
+        .bind(newStatus, specialDriverId, specialVehicleId, id).run();
+    } else {
+      await env.DB.prepare("UPDATE orders SET status = ?, responded_at = datetime('now') WHERE id = ?")
+        .bind(newStatus, id).run();
+    }
 
     // First accepted order of this partner -> highlight their row in the Google Sheet.
     if (newStatus === "accepted") {

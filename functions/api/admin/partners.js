@@ -1,4 +1,5 @@
 import { checkAdminSecret } from "../../_lib/auth.js";
+import { ensureAgreementTables } from "../../_lib/agreements.js";
 
 export async function onRequestGet(context) {
   const { request, env } = context;
@@ -61,6 +62,22 @@ export async function onRequestGet(context) {
     pendingDocsByPartner = {};
   }
 
+  // Working-agreement state per partner ("waiting" / "accepted"), for the Contract column. Best effort.
+  let agreementByPartner = {};
+  try {
+    if (await ensureAgreementTables(env.DB)) {
+      const { results: agRows } = await env.DB.prepare(
+        `SELECT pa.partner_id, pa.accepted_at, pa.accepted_name, a.name AS current_name
+         FROM partner_agreements pa LEFT JOIN agreements a ON a.id = pa.agreement_id`
+      ).all();
+      (agRows || []).forEach((r) => {
+        agreementByPartner[r.partner_id] = { state: r.accepted_at ? "accepted" : "waiting", acceptedAt: r.accepted_at || null, name: r.accepted_at ? (r.accepted_name || r.current_name || "") : (r.current_name || "") };
+      });
+    }
+  } catch (e) {
+    agreementByPartner = {};
+  }
+
   const partners = (results || []).map((p) => ({
     id: p.id,
     email: p.email,
@@ -80,6 +97,7 @@ export async function onRequestGet(context) {
     billingEmail: p.billing_email || null,
     trialSimulateEnded: Number(p.trial_simulate_ended) === 1,
     pendingDocs: pendingDocsByPartner[p.id] || 0,
+    agreement: agreementByPartner[p.id] || null,
     priceListDocId: (priceListByPartner[p.id] && priceListByPartner[p.id].id) || null,
     priceListFilename: (priceListByPartner[p.id] && priceListByPartner[p.id].filename) || null,
   }));

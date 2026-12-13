@@ -286,6 +286,10 @@
         <svg width="17" height="17" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 2 3 6v5c0 4 3 6.5 7 7 4-.5 7-3 7-7V6l-7-4Z"/></svg>
         Passengers
       </button>
+      <button type="button" class="tab" data-tab="agreements" aria-pressed="false">
+        <svg width="17" height="17" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 2.5h7l3 3V17a.5.5 0 0 1-.5.5h-9.5a.5.5 0 0 1-.5-.5V3a.5.5 0 0 1 .5-.5Z"/><path d="M7.5 9h5M7.5 12h5M7.5 15h3"/></svg>
+        Agreements
+      </button>
     </nav>
 
     <div class="dash-sidebar-foot">
@@ -336,7 +340,7 @@
         <div class="card table-card">
           <table class="data-table">
             <thead>
-              <tr><th>Company</th><th>Email</th><th>Country</th><th>Registered</th><th>Status</th><th>Trial</th><th>Organization</th><th></th></tr>
+              <tr><th>Company</th><th>Email</th><th>Country</th><th>Registered</th><th>Status</th><th>Trial</th><th>Organization</th><th>Contract</th><th></th></tr>
             </thead>
             <tbody id="partnersList"></tbody>
           </table>
@@ -434,7 +438,7 @@
           <button type="button" class="minibtn" data-range="next7" aria-pressed="false">Next 7 days</button>
           <button type="button" class="minibtn" data-range="month" aria-pressed="false">This month</button>
         </div>
-        <div class="orders-meta"><span id="ordersCount"></span><button type="button" class="minibtn" id="clearFilters" hidden>Clear filters</button></div>
+        <div class="orders-meta"><span id="ordersCount"></span><label class="sp-chip" title="Show only special rides"><input type="checkbox" id="fSpecialOnly"> Special only</label><button type="button" class="minibtn" id="clearFilters" hidden>Clear filters</button></div>
         <p class="status" id="ordersStatus"></p>
 
         <div class="card table-card">
@@ -536,9 +540,17 @@
         </div>
       </div>
 
+      <div class="card" style="border-color:var(--sp-line);">
+        <label class="sp-switch" for="opSpecial">
+          <input type="checkbox" id="opSpecial">
+          <span class="sp-track"></span>
+          <span><b>Special ride</b><span class="sp-sub">The partner must choose one of their own drivers and one of their own vehicles before accepting this order. Describe the request in the field below.</span></span>
+        </label>
+      </div>
+
       <div class="card">
         <div class="field" style="margin-bottom:0;"><label for="opMeetGreet">Meet &amp; greet <span class="hint">optional</span></label><input type="text" id="opMeetGreet" placeholder="e.g. Meet at arrival hall with name sign"></div>
-        <div class="field" style="margin-top:14px;margin-bottom:0;"><label for="opNotes">Additional instructions <span class="hint">optional</span></label><input type="text" id="opNotes"></div>
+        <div class="field" style="margin-top:14px;margin-bottom:0;"><label for="opNotes"><span id="opNotesLbl">Additional instructions</span> <span class="hint">optional</span></label><input type="text" id="opNotes"></div>
       </div>
 
       <div class="card">
@@ -613,7 +625,44 @@
         <div id="passengersPager"></div>
       </div>
     </section>
+
+    <section class="panel" id="panel-agreements">
+      <div class="dash-pagehead">
+        <h1>Agreements</h1>
+        <p class="sub">Working agreement texts. A partner reads one on screen and presses Confirm; pick the text in the partner's Contract block.</p>
+      </div>
+      <p class="status" id="agStatus"></p>
+      <div class="ag-wrap">
+        <div class="card ag-list-card">
+          <div class="ag-list-head">
+            <div class="block-title" style="margin:0;">Texts</div>
+            <button type="button" class="minibtn" id="agNew">+ New text</button>
+          </div>
+          <div id="agList" class="ag-list"></div>
+        </div>
+        <div class="card ag-editor" id="agEditor" hidden>
+          <div class="field"><label for="agName">Name</label><input type="text" id="agName" maxlength="80" placeholder="e.g. Shuttle Direct &mdash; United Kingdom"></div>
+          <div class="field"><label for="agIntro">Introduction <span class="hint">(shown above the points)</span></label><textarea id="agIntro" rows="3" maxlength="6000"></textarea></div>
+          <div class="block-title" style="margin:6px 0 4px;">Points</div>
+          <p class="hint" style="margin:0 0 10px;font-size:12.5px;color:var(--ink-2);">Put the title of a point between double stars to show it in bold, e.g. <code>**Payment.** The partner is paid within 30 days.</code> A new line starting with &bull; becomes a bullet.</p>
+          <div id="agPoints"></div>
+          <div style="margin:10px 0 16px;"><button type="button" class="minibtn" id="agAddPoint">+ Add point</button></div>
+          <div class="ag-actions">
+            <button type="button" class="btn" id="agSave">Save</button>
+            <button type="button" class="minibtn crit" id="agDelete" hidden>Delete text</button>
+            <span class="status" id="agSaveStatus" style="margin:0;"></span>
+          </div>
+        </div>
+      </div>
+    </section>
   </main>
+</div>
+
+<div class="ag-modal" id="agViewModal" hidden>
+  <div class="ag-modal-card" role="dialog" aria-modal="true" aria-labelledby="agViewTitle">
+    <div class="ag-modal-head"><h2 id="agViewTitle">Agreement</h2><button type="button" class="minibtn" id="agViewClose">Close</button></div>
+    <div class="ag-modal-body" id="agViewBody"></div>
+  </div>
 </div>
 
 <script src="/assets/order-defs.js"></script>

@@ -33,6 +33,19 @@ export async function onRequestPost(context) {
       return Response.json({ ok: true });
     }
 
+    // "Reopen order": a completed order (for example one the partner marked as done by mistake)
+    // goes back to "accepted" so the partner can work on it again. The trip progress is reset
+    // (otherwise a leftover "dropped off" stage would leave the partner stuck), the completion
+    // time is cleared and a late-cancellation marker is removed. Driver, vehicle and all order
+    // data stay as they are. The trial period and WhatsApp are deliberately not touched.
+    if (body.reopen) {
+      if (order.status !== "completed") return Response.json({ error: "not_completed" }, { status: 409 });
+      await ensureCompletedColumn(env.DB);
+      await env.DB.prepare("UPDATE orders SET status = 'accepted', trip_stage = NULL, completed_at = NULL WHERE id = ?").bind(id).run();
+      try { await env.DB.prepare("UPDATE orders SET late_cancel = 0 WHERE id = ? AND late_cancel = 1").bind(id).run(); } catch (e) {}
+      return Response.json({ ok: true });
+    }
+
     // Status change (optional — the same endpoint also handles a driver/vehicle reassignment only).
     if (body.status !== undefined) {
       const status = (body.status || "").toString();

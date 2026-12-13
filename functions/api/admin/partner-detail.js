@@ -2,6 +2,7 @@ import { getHidePassengerData } from "../../_lib/partner-privacy.js";
 import { checkAdminSecret } from "../../_lib/auth.js";
 import { normStatus as normInvoiceStatus } from "../../_lib/invoice-doc.js";
 import { getGroupId, getPinnedInstance } from "../../_lib/whatsapp.js";
+import { getPartnerAgreement } from "../../_lib/agreements.js";
 
 function docShape(d) {
   return {
@@ -119,6 +120,7 @@ export async function onRequestGet(context) {
       payCurrency: partner.pay_currency || "",
       contractConfirmExempt: Number(partner.contract_confirm_exempt || 0) === 1,
     },
+    agreement: await getPartnerAgreement(env.DB, id),
     company: { documents: byOwner("company", null) },
     other: { documents: byOwner("other", null) },
     contract: { documents: byOwner("contract", null) },

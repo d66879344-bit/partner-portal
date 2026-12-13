@@ -8,6 +8,8 @@
 
   var me = null;
   var lastOrders = [];
+  var myAgreement = null;        // working agreement the admin asked this partner to read and confirm (or the accepted copy)
+  var agLater = false;           // "Remind me later" was pressed on this page load
   var myFleet = { company: { documents: [] }, other: { documents: [] }, contract: { documents: [] }, vehicles: [], drivers: [] };
   var PAGE_SIZE = 20;
   var ordersPage = 1;
@@ -83,6 +85,10 @@
     return '<span class="badge" style="background:var(--warn-bg);border:1px solid var(--warn-border);color:var(--warn-ink);">' +
       esc(window.I18N ? I18N.t("late_cancel_badge") : "Late cancellation") + "</span>";
   }
+  // Orange marker for a special ride (the admin asked for a named driver and vehicle).
+  function specialTag(o) {
+    return o && o.specialRide ? ' <span class="sp-badge">' + esc(window.I18N ? I18N.t("sp_badge") : "Special ride") + "</span>" : "";
+  }
   function orderBadge(o) {
     return o.status === "completed" && o.lateCancel ? lateCancelTag() : badge(o.status);
   }
@@ -125,6 +131,7 @@
     if (tabKey === "orders" || tabKey === "finance" || tabKey === "today") loadOrders(true).catch(function () {});
     if (tabKey === "finance") loadInvoice().catch(function () {});
     if (tabKey === "fleet" || tabKey === "company" || tabKey === "contract") loadFleet().catch(function () {});
+    if (tabKey === "contract") loadAgreement(false).catch(function () {});
     if (tabKey === "company" || tabKey === "account" || tabKey === "ridepool") refreshMeSilently().catch(function () {});
     if (tabKey === "referrals") loadReferrals().catch(function () {});
   }
@@ -642,16 +649,19 @@
   // already today by definition).
   function orderActionHtml(o) {
     var stageObj = o.status === "accepted" && o.tripStage ? STAGES.filter(function (s) { return s.key === o.tripStage; })[0] : null;
+    // A special ride cannot be accepted from the list: the partner first opens it and chooses a driver and a vehicle.
     return o.status === "offered"
       ? '<div style="display:flex;gap:8px;">' +
-        '<button type="button" class="minibtn accept" data-accept="' + o.id + '">' + esc(I18N.t("btn_accept")) + '</button>' +
+        (o.specialRide
+          ? '<button type="button" class="minibtn sp-choose" data-order-open="' + o.id + '">' + esc(I18N.t("sp_choose_btn")) + '</button>'
+          : '<button type="button" class="minibtn accept" data-accept="' + o.id + '">' + esc(I18N.t("btn_accept")) + '</button>') +
         declineBtnHtml(o) +
         "</div>"
       : (stageObj ? '<span class="badge badge-accepted">' + esc(stageLabel(stageObj.key)) + "</span>" : orderBadge(o));
   }
   function orderRowHtml(o, showDate) {
-    return '<tr class="data-row" data-order-open="' + o.id + '">' +
-      '<td class="col-main">' + (o.orderNumber ? "#" + esc(o.orderNumber) : "#" + o.id) + "</td>" +
+    return '<tr class="data-row' + (o.specialRide ? " sp-row" : "") + '" data-order-open="' + o.id + '">' +
+      '<td class="col-main">' + (o.orderNumber ? "#" + esc(o.orderNumber) : "#" + o.id) + specialTag(o) + "</td>" +
       "<td>" + esc(o.pickup) + "</td>" +
       "<td>" + esc(o.dropoff) + "</td>" +
       (showDate ? "<td>" + esc(fmtDay(o.orderDate)) + "</td>" : "") +
@@ -1029,12 +1039,32 @@
     return opts;
   }
 
+  // The two pickers a partner must fill in before a special ride can be accepted.
+  function specialPickHtml() {
+    var noFleet = !myFleet.vehicles.length || !myFleet.drivers.length;
+    var inner;
+    if (noFleet) {
+      inner = '<p class="sp-hint" style="margin:0 0 10px;">' + esc(I18N.t("sp_no_fleet")) + '</p>' +
+        '<button type="button" class="minibtn sp-choose" data-goto-fleet>' + esc(I18N.t("sp_go_fleet")) + "</button>";
+    } else {
+      inner = '<div class="sp-pick">' +
+        '<div><label for="spVehicle"><span>' + esc(I18N.t("sp_vehicle_lbl")) + "</span><i>" + esc(I18N.t("sp_required")) + "</i></label>" +
+        '<select id="spVehicle" class="sp-need">' + fleetOptionsHtml(myFleet.vehicles, null, "vehicle") + "</select></div>" +
+        '<div><label for="spDriver"><span>' + esc(I18N.t("sp_driver_lbl")) + "</span><i>" + esc(I18N.t("sp_required")) + "</i></label>" +
+        '<select id="spDriver" class="sp-need">' + fleetOptionsHtml(myFleet.drivers, null, "driver") + "</select></div>" +
+        "</div>" +
+        '<p class="sp-hint" id="spHint">' + esc(I18N.t("sp_hint_need")) + "</p>";
+    }
+    return '<div class="sp-box"><h2>' + esc(I18N.t("sp_pick_title")) + "</h2>" + inner + "</div>";
+  }
+
   function assignBlockHtml(o) {
     if (o.status !== "accepted" && o.status !== "completed" && o.status !== "no_show") return "";
     var missing = !o.driverId || !o.vehicleId;
     var warning = missing && o.status === "accepted"
       ? '<div class="warn-chip" style="margin:8px 0 0;">Please assign a vehicle and driver before the pickup time</div>'
       : "";
+    if (o.specialRide) warning = "";
     var driverLinkBtn = o.status === "accepted"
       ? '<button type="button" class="minibtn" data-driver-link-order="' + o.id + '" style="flex:none;">' + esc(I18N.t("btn_driver_link")) + "</button>"
       : "";
@@ -1043,7 +1073,7 @@
       '<h2 style="margin:0;font-size:13px;flex:none;">' + esc(I18N.t("od_vehicle_driver")) + "</h2>" +
       '<select id="assignVehicle" style="flex:1 1 140px;min-width:120px;">' + fleetOptionsHtml(myFleet.vehicles, o.vehicleId, "vehicle") + "</select>" +
       '<select id="assignDriver" style="flex:1 1 120px;min-width:100px;">' + fleetOptionsHtml(myFleet.drivers, o.driverId, "driver") + "</select>" +
-      '<button type="button" class="minibtn good" data-assign-order="' + o.id + '" style="flex:none;">' + esc(I18N.t("btn_save")) + "</button>" +
+      '<button type="button" class="minibtn good" data-assign-order="' + o.id + '"' + (o.specialRide ? ' data-special="1"' : "") + ' style="flex:none;">' + esc(I18N.t("btn_save")) + "</button>" +
       driverLinkBtn +
       "</div>" + warning +
       '<p class="status" id="assignStatus" style="margin:6px 0 0;"></p>' +
@@ -1077,7 +1107,7 @@
   // Content of the sticky status-action bar fixed under the order view.
   function actionBarHtml(o) {
     if (o.status === "offered") {
-      return '<button type="button" class="minibtn accept" style="flex:1;max-width:320px;" data-accept="' + o.id + '">' + esc(I18N.t("btn_accept")) + '</button>' +
+      return '<button type="button" class="minibtn accept" style="flex:1;max-width:320px;" data-accept="' + o.id + '"' + (o.specialRide ? " disabled" : "") + ">" + esc(I18N.t("btn_accept")) + '</button>' +
         declineBtnHtml(o);
     }
     if (o.status === "no_show") {
@@ -1147,7 +1177,18 @@
     var o = lastOrders.filter(function (x) { return x.id === id; })[0];
     if (!o) return;
     $("odTitle").textContent = "Order " + (o.orderNumber ? "#" + o.orderNumber : "#" + o.id);
-    $("odStatusBadge").innerHTML = orderBadge(o);
+    $("odStatusBadge").innerHTML = orderBadge(o) + specialTag(o);
+    // Special ride: banner (with the admin's special request) while the order is open, and for an
+    // offered order the vehicle/driver pickers that must be filled in before Accept works.
+    var spActive = !!o.specialRide && (o.status === "offered" || o.status === "accepted");
+    var spBanner = "";
+    if (spActive) {
+      spBanner = '<div class="sp-banner"><b>' + esc(I18N.t("sp_banner_title")) + "</b>" +
+        esc(I18N.t(o.status === "offered" ? "sp_banner_pick" : "sp_banner_done")) +
+        (o.notes && !o.contactsHidden ? '<div class="sp-req"><b style="display:inline;letter-spacing:0;text-transform:none;font-size:inherit;">' + esc(I18N.t("sp_request_label")) + ":</b> " + esc(o.notes) + "</div>" : "") +
+        "</div>";
+    }
+    var spPick = (spActive && o.status === "offered") ? specialPickHtml() : "";
     var lateNote = o.status === "completed" && o.lateCancel
       ? '<div class="card" style="margin-bottom:14px;background:var(--warn-bg);border:1px solid var(--warn-border);color:var(--warn-ink);font-size:13.5px;font-weight:600;">' +
         esc(I18N.t("late_cancel_note")) + "</div>"
@@ -1200,7 +1241,7 @@
       (o.price ? esc(o.price) + " " + esc(o.currency || "") : "—") +
       "</div>" +
       (o.contactsHidden ? '<div class="row-meta" style="margin-top:10px;">' + esc(I18N.t("pc_hidden_note")) + "</div>" : "") +
-      (o.notes ? '<div class="row-meta" style="margin-top:10px;">Instructions: ' + esc(o.notes) + "</div>" : "") +
+      (o.notes && !spActive ? '<div class="row-meta" style="margin-top:10px;">Instructions: ' + esc(o.notes) + "</div>" : "") +
       (o.meetGreet
         ? '<div class="meetgreet-box">' +
           '<div class="field-label" style="margin-bottom:4px;">' + esc(I18N.t("fl_meet_greet")) + "</div>" +
@@ -1219,8 +1260,8 @@
       ? '<div class="rq-notice"><svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><circle cx="10" cy="10" r="7.5"/><path d="M10 9v5M10 6.2v.1"/></svg><span>' + esc(I18N.t("rq_info")) + "</span></div>"
       : "";
 
-    var body = lateNote + '<div class="od-grid od-top">' + tripCard + passengerCard + "</div>" +
-      bottomRow + rqNotice +
+    var body = spBanner + lateNote + '<div class="od-grid od-top">' + tripCard + passengerCard + "</div>" +
+      spPick + bottomRow + rqNotice +
       (actionBar
         ? '<div class="od-actionbar"><div style="display:flex;gap:10px;align-items:center;flex:1;flex-wrap:wrap;">' + actionBar + "</div>" +
           '<p class="status" id="omStageStatus" style="margin:0;"></p></div>'
@@ -1230,6 +1271,21 @@
     $("ordersListView").hidden = true;
     $("orderDetailView").hidden = false;
     window.scrollTo(0, 0);
+
+    var spVeh = $("spVehicle"), spDrv = $("spDriver");
+    if (spVeh && spDrv) {
+      var spSync = function () {
+        var ready = !!spVeh.value && !!spDrv.value;
+        spVeh.classList.toggle("sp-need", !spVeh.value);
+        spDrv.classList.toggle("sp-need", !spDrv.value);
+        var accBtn = $("odBody").querySelector("[data-accept]");
+        if (accBtn) accBtn.disabled = !ready;
+        if ($("spHint")) $("spHint").textContent = ready ? "" : I18N.t("sp_hint_need");
+      };
+      spVeh.addEventListener("change", spSync);
+      spDrv.addEventListener("change", spSync);
+      spSync();
+    }
 
     var stageBtn = $("odBody").querySelector("[data-stage-next]");
     if (stageBtn) {
@@ -1255,6 +1311,11 @@
         var orderId = Number(this.getAttribute("data-assign-order"));
         var vehicleId = $("assignVehicle").value || null;
         var driverId = $("assignDriver").value || null;
+        if (this.getAttribute("data-special") && (!vehicleId || !driverId)) {
+          $("assignStatus").textContent = I18N.t("sp_keep");
+          $("assignStatus").className = "status err";
+          return;
+        }
         this.disabled = true;
         $("assignStatus").textContent = "";
         $("assignStatus").className = "status";
@@ -1313,18 +1374,36 @@
   $("orderDetailView").addEventListener("click", async function (e) {
     var copyBtn = e.target.closest("[data-copy]");
     if (copyBtn) { e.stopPropagation(); handleCopyClick(copyBtn); return; }
+    var gotoFleet = e.target.closest("[data-goto-fleet]");
+    if (gotoFleet) {
+      var fleetTab = $("mainTabs").querySelector('.tab[data-tab="fleet"]');
+      if (fleetTab) fleetTab.click();
+      return;
+    }
     var acc = e.target.closest("[data-accept]");
     var dec = e.target.closest("[data-decline]");
     if (!acc && !dec) return;
     var id = Number((acc || dec).getAttribute(acc ? "data-accept" : "data-decline"));
     var btn = acc || dec;
+    var payload = { id: id, action: acc ? "accept" : "decline" };
+    // A special ride is accepted together with the chosen vehicle and driver.
+    var chosenVeh = $("spVehicle"), chosenDrv = $("spDriver");
+    if (acc && (chosenVeh || chosenDrv)) {
+      if (!chosenVeh || !chosenDrv || !chosenVeh.value || !chosenDrv.value) return;
+      payload.vehicleId = Number(chosenVeh.value);
+      payload.driverId = Number(chosenDrv.value);
+    }
     btn.disabled = true;
     try {
-      await api("/api/partner/respond", { method: "POST", json: true, body: JSON.stringify({ id: id, action: acc ? "accept" : "decline" }) });
+      await api("/api/partner/respond", { method: "POST", json: true, body: JSON.stringify(payload) });
       closeOrderDetail();
       loadOrders();
     } catch (err) {
       btn.disabled = false;
+      if (payload.vehicleId !== undefined && $("omStageStatus")) {
+        $("omStageStatus").textContent = I18N.t("sp_err_accept");
+        $("omStageStatus").className = "status err";
+      }
     }
   });
 
@@ -1664,12 +1743,13 @@
     var payNeeds = paymentDetailsMissing();
     var contractDoc = (myFleet.contract && myFleet.contract.documents && myFleet.contract.documents[0]) || null;
     var contractNeeds = !!(contractDoc && !contractDoc.confirmedAt && !myFleet.contractConfirmExempt);
+    var agreementNeeds = !!(myAgreement && myAgreement.state === "waiting");
     if ($("companyTabDot")) $("companyTabDot").hidden = !companyNeeds;
     if ($("fleetTabDot")) $("fleetTabDot").hidden = !fleetNeeds;
     if ($("companyDocAlert")) $("companyDocAlert").hidden = !companyNeeds;
     if ($("accountTabDot")) $("accountTabDot").hidden = !payNeeds;
     if ($("payDetailsAlert")) $("payDetailsAlert").hidden = !payNeeds;
-    if ($("contractTabDot")) $("contractTabDot").hidden = !contractNeeds;
+    if ($("contractTabDot")) $("contractTabDot").hidden = !(contractNeeds || agreementNeeds);
     if ($("contractConfirmAlert")) $("contractConfirmAlert").hidden = !contractNeeds;
   }
 
@@ -1694,6 +1774,7 @@
     var el = $("contractCard");
     if (!el) return;
     var doc = (myFleet.contract && myFleet.contract.documents && myFleet.contract.documents[0]) || null;
+    el.hidden = !doc && !!myAgreement;
     if (!doc) {
       el.innerHTML = '<p class="sub" style="margin:0;" data-i18n="contract_none">' +
         (window.I18N ? esc(I18N.t("contract_none")) : "Your contract hasn't been uploaded yet.") + "</p>";
@@ -1728,6 +1809,125 @@
       alert("Could not confirm the contract. Try again.");
     }
   }
+
+  /* ---------- working agreement ----------
+     The admin picks a text and asks the partner to confirm it (Admin -> Partners -> Contract).
+     At the next page load the text opens in a window; the partner scrolls to the end and presses
+     Confirm. "Remind me later" closes it until the next page load; the text stays in the Contract
+     tab. The server keeps an exact copy of what was accepted. */
+  function agT(key, fallback) { return window.I18N ? I18N.t(key) : fallback; }
+  function agPointHtml(text) {
+    var t = String(text == null ? "" : text);
+    var m = /^\*\*([\s\S]+?)\*\*\s*/.exec(t);
+    var head = "", rest = t;
+    if (m) { head = "<strong>" + esc(m[1]) + "</strong> "; rest = t.slice(m[0].length); }
+    return head + esc(rest);
+  }
+  function agBodyHtml(a) {
+    return (a.intro ? '<p class="ag-intro">' + esc(a.intro) + "</p>" : "") +
+      '<ol class="ag-points">' + (a.points || []).map(function (pt) { return "<li>" + agPointHtml(pt) + "</li>"; }).join("") + "</ol>";
+  }
+
+  async function loadAgreement(openIfWaiting) {
+    var r = await api("/api/partner/agreement");
+    myAgreement = r.agreement || null;
+    renderAgreementCard();
+    renderContractPanel();
+    updateDocAlerts();
+    if (openIfWaiting && myAgreement && myAgreement.state === "waiting" && !agLater) openAgreementModal(false);
+  }
+
+  function renderAgreementCard() {
+    var card = $("agreementCard"), banner = $("agreementBanner");
+    if (!card || !banner) return;
+    var a = myAgreement;
+    banner.hidden = !(a && a.state === "waiting");
+    if (!a) { card.hidden = true; card.innerHTML = ""; return; }
+    card.hidden = false;
+    if (a.state === "accepted") {
+      card.innerHTML = '<div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;">' +
+        '<div><span class="badge badge-approved">' + esc(agT("ag_accepted", "Working agreement accepted")) + "</span>" +
+        '<div class="doc-sub" style="margin-top:6px;">' + esc(a.name || "") + " &middot; " + esc(agT("ag_accepted_on", "Accepted on")) + " " + esc(fmtDate(a.acceptedAt)) + "</div></div>" +
+        '<button type="button" class="minibtn" id="agreementViewBtn">' + esc(agT("ag_read_again", "Read the agreement")) + "</button></div>";
+      var vb = $("agreementViewBtn"); if (vb) vb.addEventListener("click", function () { openAgreementModal(true); });
+    } else {
+      card.innerHTML = '<div style="font-weight:600;">' + esc(a.name || "") + "</div>";
+    }
+  }
+  if ($("agreementReadBtn")) $("agreementReadBtn").addEventListener("click", function () { openAgreementModal(false); });
+
+  var agScrolled = false;
+  function agUpdateProgress() {
+    var body = $("agModalBody");
+    if (!body) return;
+    var max = body.scrollHeight - body.clientHeight;
+    var ratio = max <= 0 ? 1 : Math.min(1, body.scrollTop / max);
+    var atEnd = max <= 0 || body.scrollTop >= max - 24;
+    $("agProgress").querySelector("i").style.width = Math.round(ratio * 100) + "%";
+    $("agProgress").classList.toggle("done", atEnd);
+    if (atEnd) agScrolled = true;
+    var waiting = myAgreement && myAgreement.state === "waiting";
+    if (waiting) {
+      $("agBtnConfirm").disabled = !agScrolled;
+      $("agFootNote").textContent = agScrolled ? agT("ag_progress_done", "You have reached the end") : agT("ag_progress", "Scroll to the end to confirm");
+    }
+  }
+  function openAgreementModal(readOnly) {
+    var a = myAgreement;
+    if (!a) return;
+    var waiting = a.state === "waiting" && !readOnly;
+    $("agModalTitle").textContent = a.name || agT("ag_modal_title", "Working agreement");
+    $("agModalBody").innerHTML = agBodyHtml(a);
+    $("agModalBody").scrollTop = 0;
+    $("agBtnLater").hidden = !waiting;
+    $("agBtnConfirm").hidden = !waiting;
+    $("agBtnConfirm").disabled = true;
+    $("agProgress").hidden = !waiting;
+    $("agFootNote").textContent = waiting ? agT("ag_progress", "Scroll to the end to confirm")
+      : (a.state === "accepted" ? agT("ag_accepted_on", "Accepted on") + " " + fmtDate(a.acceptedAt) : "");
+    if (!$("agModalClose")) {
+      var cb = document.createElement("button");
+      cb.type = "button"; cb.className = "minibtn"; cb.id = "agModalClose";
+      cb.addEventListener("click", closeAgreementModal);
+      $("agBtnLater").parentNode.appendChild(cb);
+    }
+    $("agModalClose").textContent = agT("ag_btn_close", "Close");
+    $("agModalClose").hidden = waiting;
+    agScrolled = false;
+    $("agreementModal").hidden = false;
+    document.body.style.overflow = "hidden";
+    requestAnimationFrame(agUpdateProgress);
+  }
+  function closeAgreementModal() {
+    $("agreementModal").hidden = true;
+    document.body.style.overflow = "";
+  }
+  $("agModalBody").addEventListener("scroll", agUpdateProgress);
+  window.addEventListener("resize", function () { if (!$("agreementModal").hidden) agUpdateProgress(); });
+  $("agBtnLater").addEventListener("click", function () { agLater = true; closeAgreementModal(); });
+  document.addEventListener("keydown", function (e) {
+    if (e.key !== "Escape" || $("agreementModal").hidden) return;
+    if (myAgreement && myAgreement.state === "waiting" && !$("agBtnLater").hidden) agLater = true;
+    closeAgreementModal();
+  });
+  $("agBtnConfirm").addEventListener("click", async function () {
+    if (!myAgreement || myAgreement.state !== "waiting" || !agScrolled) return;
+    var btn = $("agBtnConfirm");
+    btn.disabled = true;
+    try {
+      await api("/api/partner/agreement", { method: "POST", json: true, body: JSON.stringify({ action: "confirm", version: myAgreement.version }) });
+      closeAgreementModal();
+      await loadAgreement(false);
+    } catch (e) {
+      if (e && e.message === "changed") {
+        // The text was edited a moment ago: show the new wording, to be read again before confirming.
+        try { await loadAgreement(false); if (myAgreement && myAgreement.state === "waiting") openAgreementModal(false); else closeAgreementModal(); } catch (e2) {}
+      } else {
+        btn.disabled = false;
+        alert(agT("ag_err", "Could not save your confirmation. Please try again."));
+      }
+    }
+  });
 
   /* ---------- referrals ----------
      7% of every completed order amount earned by a partner this partner
@@ -2079,6 +2279,8 @@
       loadInvoice().catch(function (e) {}),
       loadReferrals().catch(function (e) {}),
     ]);
+    // After loadMe, so the window opens in the partner's own language.
+    loadAgreement(true).catch(function (e) {});
   })();
 
   /* ---------- live updates: poll orders every 30s, pause while the tab is hidden ----------

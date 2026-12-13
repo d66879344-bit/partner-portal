@@ -1,4 +1,5 @@
 import { getPartnerId } from "../../_lib/auth.js";
+import { isSpecialRide } from "../../_lib/special-ride.js";
 
 // Lets a partner set/clear which of their OWN drivers and vehicles is handling one of
 // their own orders. Does not touch order status.
@@ -15,6 +16,12 @@ export async function onRequestPost(context) {
 
     const order = await env.DB.prepare("SELECT id, partner_id FROM orders WHERE id = ?").bind(id).first();
     if (!order || order.partner_id !== partnerId) return Response.json({ error: "not_found" }, { status: 404 });
+
+    // On a special ride the driver and the vehicle can be swapped for others, but never removed.
+    const special = await isSpecialRide(env.DB, id);
+    if (special && ((body.driverId !== undefined && !body.driverId) || (body.vehicleId !== undefined && !body.vehicleId))) {
+      return Response.json({ error: "special_needs_driver_vehicle" }, { status: 400 });
+    }
 
     if (body.driverId !== undefined) {
       let driverId = body.driverId ? Number(body.driverId) : null;

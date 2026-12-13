@@ -3,6 +3,7 @@ import { notifyPartners } from "../../_lib/whatsapp.js";
 import { ensureFlightColumns, computePickupManual } from "../../_lib/flight-track.js";
 import { ensureChangeRequestColumn, parseChangeRequest } from "../../_lib/change-request.js";
 import { ensureLateCancelColumn } from "../../_lib/late-cancel.js";
+import { ensureSpecialColumn } from "../../_lib/special-ride.js";
 
 export async function onRequestGet(context) {
   const { request, env } = context;
@@ -28,9 +29,10 @@ export async function onRequestGet(context) {
      ORDER BY o.order_date DESC, o.order_time DESC`;
 
   const lateCancelOk = await ensureLateCancelColumn(env.DB);
+  const specialOk = await ensureSpecialColumn(env.DB);
   const FLIGHT_FIELDS =
     `o.flight_buffer_minutes, o.pickup_manual, o.flight_status, o.flight_checked_at, o.flight_auto_note, o.change_request` +
-    (lateCancelOk ? ", o.late_cancel" : "");
+    (lateCancelOk ? ", o.late_cancel" : "") + (specialOk ? ", o.special_ride" : "");
   let results;
   try {
     await ensureFlightColumns(env.DB);
@@ -84,6 +86,7 @@ export async function onRequestGet(context) {
     noShowAt: o.no_show_at,
     noShowReviewStatus: o.no_show_review_status,
     lateCancel: !!o.late_cancel,
+    specialRide: Number(o.special_ride || 0) === 1,
     createdAt: o.created_at,
     respondedAt: o.responded_at,
   }));
@@ -185,6 +188,15 @@ export async function onRequestPost(context) {
       await env.DB.prepare("UPDATE orders SET flight_buffer_minutes = ?, pickup_manual = ? WHERE id = ?")
         .bind(fb, computePickupManual(flightTime, fb, orderTime), r.meta.last_row_id).run();
     } catch (e) {}
+
+    // Special ride: the partner must name a driver and a vehicle from their own fleet to accept it.
+    if (body.specialRide) {
+      try {
+        if (await ensureSpecialColumn(env.DB)) {
+          await env.DB.prepare("UPDATE orders SET special_ride = 1 WHERE id = ?").bind(r.meta.last_row_id).run();
+        }
+      } catch (e) {}
+    }
 
     // Tell the partner's WhatsApp group (only when the order is really sent, not a draft).
     if (status === "offered") notifyPartners(context, [{ partnerId: partnerId, count: 1 }]);
