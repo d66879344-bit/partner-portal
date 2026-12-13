@@ -307,6 +307,12 @@
           <p class="sub">Review documents and manage partner accounts</p>
         </div>
 
+        <div class="pv-seg" id="partnerViewTabs" role="tablist">
+          <button type="button" data-pview="main" aria-pressed="true">Partners <i id="pvCountMain">0</i></button>
+          <button type="button" data-pview="hidden" aria-pressed="false">Hidden <i id="pvCountHidden">0</i></button>
+        </div>
+        <p class="pv-note" id="pvHiddenNote" hidden>Hidden partners are not counted in the country tabs, the yellow dots or the Partners counter in the menu. Their own access is not affected. Press &ldquo;Return to pool&rdquo; to bring a partner back with all notifications.</p>
+
         <div class="tabs" role="tablist" id="partnerCountryTabs"></div>
 
         <div class="toolbar">

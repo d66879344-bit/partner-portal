@@ -78,6 +78,16 @@ export async function onRequestGet(context) {
     agreementByPartner = {};
   }
 
+  // Partners the admin moved to the "Hidden" tab. Best effort: before anyone has been hidden the column does
+  // not exist yet, and every partner simply stays in the common list.
+  let hiddenByPartner = {};
+  try {
+    const { results: hiddenRows } = await env.DB.prepare("SELECT id, hidden_at FROM partners WHERE hidden_at IS NOT NULL").all();
+    (hiddenRows || []).forEach((r) => { hiddenByPartner[r.id] = r.hidden_at; });
+  } catch (e) {
+    hiddenByPartner = {};
+  }
+
   const partners = (results || []).map((p) => ({
     id: p.id,
     email: p.email,
@@ -97,6 +107,7 @@ export async function onRequestGet(context) {
     billingEmail: p.billing_email || null,
     trialSimulateEnded: Number(p.trial_simulate_ended) === 1,
     pendingDocs: pendingDocsByPartner[p.id] || 0,
+    hiddenAt: hiddenByPartner[p.id] || null,
     agreement: agreementByPartner[p.id] || null,
     priceListDocId: (priceListByPartner[p.id] && priceListByPartner[p.id].id) || null,
     priceListFilename: (priceListByPartner[p.id] && priceListByPartner[p.id].filename) || null,

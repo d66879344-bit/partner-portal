@@ -13,6 +13,7 @@
   var PAGE_SIZE = 20;
   var partnersPage = 1;
   var partnerCountryTab = ""; // "" = All countries
+  var partnerView = "main";   // "main" = common list, "hidden" = partners moved to the Hidden tab
   var ordersPage = 1;
   var financePage = 1;
   var passengers = [];
@@ -144,6 +145,7 @@
       if (orderTab !== "offered") q.push("sub=" + orderTab);
       if (openOrderId != null) q.push("open=" + openOrderId);
     } else if (name === "partners") {
+      if (partnerView === "hidden") q.push("view=hidden");
       if (partnerCountryTab) q.push("country=" + encodeURIComponent(partnerCountryTab));
       if (openId != null) q.push("open=" + openId);
     }
@@ -173,6 +175,7 @@
       }
       if (Number(params.open)) pendingOpenOrderId = Number(params.open);
     } else if (wanted === "partners") {
+      if (params.view === "hidden") partnerView = "hidden";
       if (params.country) partnerCountryTab = params.country;
       if (Number(params.open)) pendingOpenPartnerId = Number(params.open);
     }
@@ -202,6 +205,7 @@
       var data = await api("/api/admin/partners");
       partners = data.partners || [];
       updatePartnersNavBadge();
+      updatePartnerViewTabs();
       renderPartnerCountryTabs();
       renderPartners();
       if (pendingOpenPartnerId != null) {
@@ -213,7 +217,7 @@
       populateOrderPartnerFilter();
       populateFinancePartnerFilter();
       renderFinance();
-      $("partnersStatus").textContent = partners.length + " partner(s)";
+      $("partnersStatus").textContent = visiblePartners().length + " partner(s)" + (hiddenPartners().length ? ", " + hiddenPartners().length + " hidden" : "");
     } catch (e) {
       if (silent) return;
       if (e.message === "unauthorized") {
@@ -226,9 +230,33 @@
     }
   }
 
-  // Sidebar badge: how many partners currently have documents waiting for review.
+  // Partners in the common list (not hidden). Counters, dots and country tabs only look at these.
+  function isPartnerHidden(id) { var x = partners.filter(function (q) { return q.id === id; })[0]; return !!(x && x.hiddenAt); }
+  function visiblePartners() { return partners.filter(function (p) { return !p.hiddenAt; }); }
+  function hiddenPartners() { return partners.filter(function (p) { return !!p.hiddenAt; }); }
+  function updatePartnerViewTabs() {
+    if (!$("partnerViewTabs")) return;
+    $("pvCountMain").textContent = visiblePartners().length;
+    $("pvCountHidden").textContent = hiddenPartners().length;
+    [].forEach.call($("partnerViewTabs").querySelectorAll("button"), function (b) {
+      b.setAttribute("aria-pressed", String(b.getAttribute("data-pview") === partnerView));
+    });
+    $("pvHiddenNote").hidden = partnerView !== "hidden";
+    $("partnerCountryTabs").hidden = partnerView === "hidden";
+  }
+  if ($("partnerViewTabs")) $("partnerViewTabs").addEventListener("click", function (e) {
+    var b = e.target.closest("[data-pview]");
+    if (!b) return;
+    partnerView = b.getAttribute("data-pview");
+    partnersPage = 1;
+    updatePartnerViewTabs();
+    renderPartners();
+    syncHash();
+  });
+
+  // Sidebar badge: how many partners in the common list currently have documents waiting for review.
   function updatePartnersNavBadge() {
-    var n = partners.filter(function (p) { return p.pendingDocs > 0; }).length;
+    var n = visiblePartners().filter(function (p) { return p.pendingDocs > 0; }).length;
     var el = $("partnersNavBadge");
     el.textContent = n;
     el.hidden = n === 0;
@@ -242,8 +270,9 @@
       if (hay.indexOf(q) === -1) return false;
     }
     var fs = $("fStatus").value, ft = $("fTrialState").value, fo = $("fOrganization").value;
+    if (partnerView === "hidden" ? !p.hiddenAt : !!p.hiddenAt) return false;
     if (fs && p.status !== fs) return false;
-    if (partnerCountryTab && p.country !== partnerCountryTab) return false;
+    if (partnerView !== "hidden" && partnerCountryTab && p.country !== partnerCountryTab) return false;
     if (ft) {
       var info = window.TrialInfo ? TrialInfo.compute(p.trialStartedAt, p.trialSimulateEnded) : { state: "not_started" };
       if (info.state !== ft) return false;
@@ -277,13 +306,14 @@
   // many partners are in that country overall, ignoring the other filters.
   function renderPartnerCountryTabs() {
     var byCountry = {};
-    partners.forEach(function (p) {
+    var shown = visiblePartners();
+    shown.forEach(function (p) {
       if (!p.country) return;
       if (!byCountry[p.country]) byCountry[p.country] = { name: p.countryName || p.country, count: 0, review: false };
       byCountry[p.country].count++;
       if (p.pendingDocs > 0) byCountry[p.country].review = true;
     });
-    var anyReview = partners.some(function (p) { return p.pendingDocs > 0; });
+    var anyReview = shown.some(function (p) { return p.pendingDocs > 0; });
     var flagHtml = '<i class="tab-flag" title="Documents waiting for review"></i>';
     var codes = Object.keys(byCountry).sort(function (a, b) {
       return byCountry[a].name.localeCompare(byCountry[b].name);
@@ -292,7 +322,7 @@
     // deleted) back to "All" rather than leaving the filter stuck on nothing.
     if (partnerCountryTab && !byCountry[partnerCountryTab]) partnerCountryTab = "";
 
-    var tabsHtml = '<button type="button" class="tab" data-country-tab="" aria-pressed="' + (partnerCountryTab === "" ? "true" : "false") + '">All countries <span class="tab-count">' + partners.length + "</span>" + (anyReview ? flagHtml : "") + "</button>" +
+    var tabsHtml = '<button type="button" class="tab" data-country-tab="" aria-pressed="' + (partnerCountryTab === "" ? "true" : "false") + '">All countries <span class="tab-count">' + shown.length + "</span>" + (anyReview ? flagHtml : "") + "</button>" +
       codes.map(function (code) {
         var c = byCountry[code];
         return '<button type="button" class="tab" data-country-tab="' + esc(code) + '" aria-pressed="' + (partnerCountryTab === code ? "true" : "false") + '">' +
@@ -484,16 +514,17 @@
   function renderPartners() {
     var rows = partners.filter(matchesPartnerFilter);
     if (!rows.length) {
-      $("partnersList").innerHTML = '<tr><td colspan="9" class="empty-cell">No matching partners.</td></tr>';
+      $("partnersList").innerHTML = '<tr><td colspan="9" class="empty-cell">' + (partnerView === "hidden" ? "No hidden partners." : "No matching partners.") + "</td></tr>";
       $("partnersPager").innerHTML = "";
       return;
     }
     var pageResult = window.Paginate ? Paginate.slice(rows, partnersPage, PAGE_SIZE) : { page: 1, pages: 1, items: rows };
     partnersPage = pageResult.page;
     $("partnersList").innerHTML = pageResult.items.map(function (p) {
-      return '<tr class="data-row' + (p.pendingDocs > 0 ? " row-review" : "") + '" data-toggle="' + p.id + '">' +
+      var flagged = p.pendingDocs > 0 && !p.hiddenAt;   // hidden partners create no notifications
+      return '<tr class="data-row' + (flagged ? " row-review" : "") + '" data-toggle="' + p.id + '">' +
         '<td class="col-main">' + esc(p.companyName) +
-        (p.pendingDocs > 0 ? '<span class="review-flag"><i></i>' + p.pendingDocs + " to review</span>" : "") + "</td>" +
+        (flagged ? '<span class="review-flag"><i></i>' + p.pendingDocs + " to review</span>" : "") + "</td>" +
         '<td class="cell-email" style="user-select:text;cursor:text;">' + esc(p.email) + "</td>" +
         "<td>" + esc(p.countryName || p.country) + "</td>" +
         '<td class="mono">' + esc(fmtDate(p.createdAt)) + "</td>" +
@@ -501,7 +532,9 @@
         "<td>" + trialPillHtml(p.trialStartedAt, p.trialSimulateEnded) + "</td>" +
         "<td>" + (p.organization ? esc(p.organization) : '<span style="color:var(--ink-2);">—</span>') + "</td>" +
         "<td>" + agreementCellHtml(p.agreement) + "</td>" +
-        '<td class="col-chev">›</td>' +
+        (p.hiddenAt
+          ? '<td class="col-chev" style="white-space:nowrap;"><button type="button" class="minibtn good" data-partner-unhide="' + p.id + '" title="Hidden on ' + esc(fmtDate(p.hiddenAt)) + '">Return to pool</button></td>'
+          : '<td class="col-chev">›</td>') +
         "</tr>";
     }).join("");
     $("partnersPager").innerHTML = window.Paginate ? Paginate.barHtml(pageResult.page, pageResult.pages) : "";
@@ -543,7 +576,22 @@
     }
   });
 
-  $("partnersList").addEventListener("click", function (e) {
+  async function setPartnerHidden(pid, hidden) {
+    await api("/api/admin/partner-hide", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ id: pid, hidden: !!hidden })
+    });
+    await loadPartners(true);
+  }
+  $("partnersList").addEventListener("click", async function (e) {
+    var unhide = e.target.closest("[data-partner-unhide]");
+    if (unhide) {
+      e.stopPropagation();
+      unhide.disabled = true;
+      try { await setPartnerHidden(Number(unhide.getAttribute("data-partner-unhide")), false); }
+      catch (err) { unhide.disabled = false; alert("Could not return the partner. Try again."); }
+      return;
+    }
     var toggle = e.target.closest("[data-toggle]");
     if (!toggle) return;
     var pid = Number(toggle.getAttribute("data-toggle"));
@@ -602,7 +650,7 @@
     var d = detailCache[id];
     var p = d.partner;
     $("pdTitle").textContent = p.companyName;
-    $("pdStatusBadge").innerHTML = badge(p.status);
+    $("pdStatusBadge").innerHTML = badge(p.status) + (isPartnerHidden(p.id) ? ' <span class="badge badge-not_started">Hidden</span>' : "");
 
 
     function docList(docs, noFlag) {
@@ -672,6 +720,9 @@
       '<div style="margin-top:8px;display:flex;gap:8px;flex-wrap:wrap;">' +
       '<button type="button" class="minibtn good" data-partner-approve="' + p.id + '">Activate account</button>' +
       '<button type="button" class="minibtn crit" data-partner-reject="' + p.id + '">Block account</button>' +
+      (isPartnerHidden(p.id)
+        ? '<button type="button" class="minibtn good" data-partner-hide="' + p.id + '" data-hidden="1">Return to pool</button>'
+        : '<button type="button" class="minibtn" data-partner-hide="' + p.id + '" data-hidden="0" data-partner-name="' + esc(p.companyName) + '">Hide from list</button>') +
       '<button type="button" class="minibtn ghost-crit" data-partner-delete="' + p.id + '" data-partner-name="' + esc(p.companyName) + '" style="margin-left:auto;">Delete partner</button>' +
       "</div></div>" +
       '<div class="block"><div class="block-title">Billing &amp; payment</div>' +
@@ -775,8 +826,28 @@
     var approveP = e.target.closest("[data-partner-approve]");
     var rejectP = e.target.closest("[data-partner-reject]");
     var deleteP = e.target.closest("[data-partner-delete]");
-    if (!approveDoc && !rejectDoc && !approveP && !rejectP && !deleteP) return;
+    var hideP = e.target.closest("[data-partner-hide]");
+    if (!approveDoc && !rejectDoc && !approveP && !rejectP && !deleteP && !hideP) return;
     e.stopPropagation();
+
+    if (hideP) {
+      var hpid = Number(hideP.getAttribute("data-partner-hide"));
+      var goHidden = hideP.getAttribute("data-hidden") !== "1";
+      hideP.disabled = true;
+      try {
+        await setPartnerHidden(hpid, goHidden);
+        if (goHidden) {
+          closePartnerDetail();
+          $("partnersStatus").textContent += " · \"" + (hideP.getAttribute("data-partner-name") || "Partner") + "\" hidden: see the Hidden tab";
+          $("partnersStatus").className = "status";
+        }
+        else { refreshDetail(hpid); }
+      } catch (err) {
+        hideP.disabled = false;
+        alert("Could not save. Try again.");
+      }
+      return;
+    }
 
     if (deleteP) {
       var delPid = Number(deleteP.getAttribute("data-partner-delete"));

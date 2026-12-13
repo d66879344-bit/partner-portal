@@ -343,3 +343,12 @@ select.sp-need { border-color: var(--sp); box-shadow: 0 0 0 2px rgba(194,65,12,.
 }
 .sp-switch.ag-sw input:checked + .sp-track { background: var(--accent); }
 .minibtn:disabled { opacity: .45; cursor: not-allowed; }
+
+/* ---------- hidden partners ---------- */
+.pv-seg { display: inline-flex; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; background: var(--surface); margin-bottom: 14px; }
+.pv-seg button { border: 0; background: transparent; padding: 8px 18px; font: inherit; cursor: pointer; display: inline-flex; gap: 8px; align-items: center; color: var(--ink); }
+.pv-seg button[aria-pressed="true"] { background: var(--ink); color: #fff; font-weight: 600; }
+.pv-seg i { font-style: normal; font-size: 11px; background: var(--line); color: var(--ink); border-radius: 999px; padding: 0 7px; }
+.pv-seg button[aria-pressed="true"] i { background: rgba(255,255,255,.2); color: #fff; }
+.pv-note { margin: 0 0 14px; background: var(--accent-soft); border: 1px solid #B7D2F0; color: #0E4E8F; border-radius: 10px; padding: 10px 14px; font-size: 13px; }
+.pv-note[hidden] { display: none; }
