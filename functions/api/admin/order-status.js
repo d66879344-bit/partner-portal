@@ -43,6 +43,9 @@ export async function onRequestPost(context) {
       await ensureCompletedColumn(env.DB);
       await env.DB.prepare("UPDATE orders SET status = 'accepted', trip_stage = NULL, completed_at = NULL WHERE id = ?").bind(id).run();
       try { await env.DB.prepare("UPDATE orders SET late_cancel = 0 WHERE id = ? AND late_cancel = 1").bind(id).run(); } catch (e) {}
+      // The driver link was switched off when the trip was completed. Switch the SAME link back on, so the
+      // link the driver already has works again (a partner who asks for the link gets this one too).
+      try { await env.DB.prepare("UPDATE orders SET driver_token_active = 1 WHERE id = ? AND driver_token IS NOT NULL").bind(id).run(); } catch (e) {}
       return Response.json({ ok: true });
     }
 

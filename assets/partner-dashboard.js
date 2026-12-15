@@ -1342,7 +1342,33 @@
           var res = await api("/api/partner/order-driver-link", { method: "POST", json: true, body: JSON.stringify({ id: orderId }) });
           var link = location.origin + "/driver.html?t=" + encodeURIComponent(res.token);
           btn.setAttribute("data-copy", link);
-          await handleCopyClick(btn);
+          // Copy to the clipboard. Phones (iOS Safari especially) often refuse a copy that happens after
+          // a network call, so when it fails the link is shown in a box the partner can long-press and copy.
+          var copied = false;
+          try { if (navigator.clipboard && navigator.clipboard.writeText) { await navigator.clipboard.writeText(link); copied = true; } } catch (e2) {}
+          if (!copied) {
+            try {
+              var ta = document.createElement("textarea");
+              ta.value = link; ta.style.position = "fixed"; ta.style.opacity = "0";
+              document.body.appendChild(ta); ta.select(); copied = document.execCommand("copy"); document.body.removeChild(ta);
+            } catch (e3) {}
+          }
+          var oldBox = $("dlBox"); if (oldBox) oldBox.remove();
+          if (copied) {
+            await handleCopyClick(btn);
+          } else {
+            var host = $("assignStatus");
+            if (host) {
+              host.insertAdjacentHTML("beforebegin",
+                '<div id="dlBox" style="margin:8px 0 0;"><div style="font-size:12.5px;color:var(--ink-2);margin:0 0 4px;">' +
+                esc(window.I18N ? I18N.t("driver_link_manual") : "Copy this link and send it to the driver:") +
+                '</div><input id="dlBoxInput" type="text" readonly value="' + esc(link) + '" style="width:100%;"></div>');
+              var inp = $("dlBoxInput");
+              inp.addEventListener("focus", function () { this.select(); });
+              inp.addEventListener("click", function () { this.select(); });
+              inp.focus(); inp.select();
+            }
+          }
         } catch (e) {
           alert(window.I18N ? I18N.t("driver_link_err") : "Could not create the link. Try again.");
         } finally {
