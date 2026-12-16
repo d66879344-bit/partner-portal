@@ -6,6 +6,7 @@
   var detailCache = {};
   var openId = null;
   var openOrderId = null;
+  var paxMsgOpenFor = null; // order whose "Passenger message" panel is open
   var renderedOrderDetailId = null; // which order's detail is currently drawn into #odBody
   var STAGE_LABELS = { on_the_way: "On the way", arrived: "Arrived at pickup", in_car: "Passenger on board", dropped_off: "Dropped off" };
   var orderNumberManual = false;
@@ -2247,6 +2248,7 @@
     var ordersTabBtn = $("mainTabs").querySelector('[data-tab="orders"]');
     if (ordersTabBtn && ordersTabBtn.getAttribute("aria-pressed") !== "true") ordersTabBtn.click();
     var o = orders.filter(function (x) { return x.id === id; })[0];
+    if (openOrderId !== id) paxMsgOpenFor = null;
     openOrderId = id;
     $("odTitle").textContent = o ? "Order " + (o.orderNumber ? "#" + o.orderNumber : "#" + o.id) : "Order";
     $("odStatusBadge").innerHTML = o ? statusBadge(o) : "";
@@ -2305,6 +2307,47 @@
     }
   }
 
+  // ---- Passenger message: the WhatsApp text the team sends to the passenger ----
+  function paxDay(iso) {
+    var m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(iso || ""));
+    return m ? m[3] + "/" + m[2] + "/" + m[1] : String(iso || "");
+  }
+  function paxFirstName(name) { return String(name || "").trim().split(/\s+/)[0] || ""; }
+  function paxMessage(o) {
+    var when = paxDay(o.orderDate);
+    var tm = String(o.orderTime || "").slice(0, 5);
+    if (tm) when += (when ? ", " : "") + tm;
+    return "Hi " + (paxFirstName(o.passengerName) || "there") + ",\n\n" +
+      "Your transfer details:\n\n" +
+      "Pickup: " + String(o.pickup || "").trim() + "\n" +
+      "Drop-off: " + String(o.dropoff || "").trim() + "\n" +
+      "Pickup time: " + when + "\n\n" +
+      "Your driver will contact you before the scheduled pickup time.\n\n" +
+      "Have a pleasant journey!";
+  }
+  async function copyPaxMessage(text, btn) {
+    var ok = false;
+    try { if (navigator.clipboard && navigator.clipboard.writeText) { await navigator.clipboard.writeText(text); ok = true; } } catch (e) {}
+    if (!ok) {
+      try {
+        var ta = document.createElement("textarea");
+        ta.value = text; ta.style.position = "fixed"; ta.style.opacity = "0";
+        document.body.appendChild(ta); ta.focus(); ta.select();
+        ok = document.execCommand("copy");
+        document.body.removeChild(ta);
+      } catch (e2) {}
+    }
+    var hint = $("paxHint");
+    if (ok) {
+      btn.textContent = "Copied ✓"; btn.classList.add("done");
+      if (hint) { hint.className = "status pm-hint"; hint.textContent = "Now paste it into the passenger's WhatsApp chat."; }
+      setTimeout(function () { if (btn.isConnected) { btn.textContent = "Copy message"; btn.classList.remove("done"); } }, 2500);
+    } else if (hint) {
+      hint.className = "status err pm-hint";
+      hint.textContent = "Could not copy automatically: select the text above and copy it by hand.";
+    }
+  }
+
   function renderOrderDetail(id, force) {
     var el = $("odBody");
     if (!el || openOrderId !== id) return;
@@ -2328,6 +2371,20 @@
       : (o.status === "completed"
         ? '<button type="button" class="minibtn" data-order-reopen="' + o.id + '" title="Put this order back to Accepted so the partner can work on it again">Reopen order</button>'
         : "");
+
+    // Passenger message button + its panel (kept open across the background refresh via paxMsgOpenFor).
+    var paxBtnHtml = "", paxPanelHtml = "";
+    if (o.pickup && o.dropoff) {
+      var paxOpen = paxMsgOpenFor === o.id;
+      paxBtnHtml = '<button type="button" class="minibtn pm-btn' + (paxOpen ? " on" : "") + '" data-order-pax-msg="' + o.id + '" aria-expanded="' + (paxOpen ? "true" : "false") + '">Passenger message</button>';
+      if (paxOpen) {
+        paxPanelHtml = '<div class="block pm-panel"><div class="pm-bubble">' + esc(paxMessage(o)) + "</div>" +
+          '<div class="pm-row"><button type="button" class="minibtn pm-copy" data-pax-copy="' + o.id + '">Copy message</button>' +
+          '<span class="status pm-hint" id="paxHint" style="margin:0;">Then paste it into WhatsApp.</span></div>' +
+          (paxFirstName(o.passengerName) ? "" : '<div class="pm-warn">The passenger name is empty in this order, so the greeting is “Hi there,”. You can add the name under Edit order.</div>') +
+          "</div>";
+      }
+    }
 
     var evidenceBlock = "";
     if (o.status === "no_show") {
@@ -2535,9 +2592,10 @@
       '<div class="row-meta" style="margin-top:10px;">Created ' + esc(fmtDate(o.createdAt)) + (o.respondedAt ? " · responded " + esc(fmtDate(o.respondedAt)) : "") + "</div>" +
       "</div>" +
       evidenceBlock +
-      '<div class="block" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">' + actions +
+      '<div class="block" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">' + actions + paxBtnHtml +
       '<button type="button" class="minibtn ghost-crit" data-order-delete="' + o.id + '" data-order-status="' + esc(o.status || "") + '" style="margin-left:auto;">Delete order</button>' +
       "</div>" +
+      paxPanelHtml +
       editBlock +
       reassignBlock;
     renderedOrderDetailId = id;
@@ -2560,6 +2618,22 @@
     if (copyBtn) {
       e.stopPropagation();
       copyToClipboard(copyBtn.getAttribute("data-copy"), copyBtn);
+      return;
+    }
+    var paxToggle = e.target.closest("[data-order-pax-msg]");
+    if (paxToggle) {
+      e.stopPropagation();
+      var paxId = Number(paxToggle.getAttribute("data-order-pax-msg"));
+      paxMsgOpenFor = paxMsgOpenFor === paxId ? null : paxId;
+      renderOrderDetail(paxId, true);
+      return;
+    }
+    var paxCopyBtn = e.target.closest("[data-pax-copy]");
+    if (paxCopyBtn) {
+      e.stopPropagation();
+      var paxCopyId = Number(paxCopyBtn.getAttribute("data-pax-copy"));
+      var paxOrder = orders.filter(function (x) { return x.id === paxCopyId; })[0];
+      if (paxOrder) copyPaxMessage(paxMessage(paxOrder), paxCopyBtn);
       return;
     }
     var complete = e.target.closest("[data-order-complete]");

@@ -352,3 +352,13 @@ select.sp-need { border-color: var(--sp); box-shadow: 0 0 0 2px rgba(194,65,12,.
 .pv-seg button[aria-pressed="true"] i { background: rgba(255,255,255,.2); color: #fff; }
 .pv-note { margin: 0 0 14px; background: var(--accent-soft); border: 1px solid #B7D2F0; color: #0E4E8F; border-radius: 10px; padding: 10px 14px; font-size: 13px; }
 .pv-note[hidden] { display: none; }
+
+/* Passenger message (admin order): WhatsApp text for the passenger */
+.minibtn.pm-btn { border-color: var(--accent); color: var(--accent); background: var(--accent-soft); }
+.minibtn.pm-btn.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+.pm-panel { background: var(--surface-2); }
+.pm-bubble { background: #DCF8C6; color: #0B2A1B; border-radius: 12px 12px 2px 12px; padding: 12px 14px; white-space: pre-wrap; max-width: 430px; line-height: 1.5; margin: 0 0 12px; box-shadow: var(--shadow-card); user-select: text; }
+.pm-row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.minibtn.pm-copy { background: var(--accent); border-color: var(--accent); color: #fff; }
+.minibtn.pm-copy.done { background: var(--good); border-color: var(--good); }
+.pm-warn { margin-top: 10px; background: var(--warn-bg); border: 1px solid var(--warn-border); color: var(--warn-ink); border-radius: 8px; padding: 8px 10px; font-size: 12.5px; }
