@@ -88,8 +88,22 @@ export async function onRequestGet(context) {
     hiddenByPartner = {};
   }
 
+  // Who referred each partner (registered through a ?ref= link). Best effort: on a database without the
+  // column the map stays empty and nothing is shown.
+  let referredByPartner = {};
+  try {
+    const { results: refRows } = await env.DB.prepare(
+      `SELECT p.id AS pid, r.id AS rid, r.company_name AS rname, r.account_id AS raccount
+       FROM partners p JOIN partners r ON r.id = p.referred_by_partner_id`
+    ).all();
+    (refRows || []).forEach((r) => { referredByPartner[r.pid] = { id: r.rid, companyName: r.rname || "", accountId: r.raccount || null }; });
+  } catch (e) {
+    referredByPartner = {};
+  }
+
   const partners = (results || []).map((p) => ({
     id: p.id,
+    referredBy: referredByPartner[p.id] || null,
     email: p.email,
     companyName: p.company_name,
     contactName: p.contact_name,

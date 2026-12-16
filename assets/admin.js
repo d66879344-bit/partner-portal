@@ -525,6 +525,7 @@
       var flagged = p.pendingDocs > 0 && !p.hiddenAt;   // hidden partners create no notifications
       return '<tr class="data-row' + (flagged ? " row-review" : "") + '" data-toggle="' + p.id + '">' +
         '<td class="col-main">' + esc(p.companyName) +
+        (p.referredBy ? ' <span class="badge-referral" title="Referred by ' + esc(p.referredBy.companyName) + '">Referral</span>' : "") +
         (flagged ? '<span class="review-flag"><i></i>' + p.pendingDocs + " to review</span>" : "") + "</td>" +
         '<td class="cell-email" style="user-select:text;cursor:text;">' + esc(p.email) + "</td>" +
         "<td>" + esc(p.countryName || p.country) + "</td>" +
@@ -634,6 +635,13 @@
     syncHash();
   }
   if ($("pdBack")) $("pdBack").addEventListener("click", closePartnerDetail);
+  // "Open partner" next to "Referred by": jump to the referring partner's card.
+  document.addEventListener("click", function (e) {
+    var b = e.target.closest && e.target.closest("[data-open-referrer]");
+    if (!b) return;
+    var rid = Number(b.getAttribute("data-open-referrer"));
+    if (rid) openPartnerDetail(rid);
+  });
 
   async function renderDetail(id) {
     var el = $("pdBody");
@@ -692,6 +700,7 @@
       '<div class="row-meta">' + esc(p.contactName || "—") + (p.phone ? " · " + esc(p.phone) : "") + (p.accountId ? ' · <span class="mono">' + esc(p.accountId) + "</span>" : "") + "</div>" +
       (p.serviceCity || (p.airports && p.airports.length) ? '<div class="row-meta">' + esc(p.serviceCity || "") + (p.airports && p.airports.length ? (p.serviceCity ? " · " : "") + "Airports: " + esc(p.airports.join(", ")) : "") + "</div>" : "") +
       '<div class="row-meta">Registered ' + esc(fmtDate(p.createdAt)) + (p.activatedAt ? " · activated " + esc(fmtDate(p.activatedAt)) : "") + "</div>" +
+      (p.referredBy ? '<div class="row-meta ref-line"><span class="badge-referral">Referral</span> Referred by <b>' + esc(p.referredBy.companyName || "—") + '</b>' + (p.referredBy.accountId ? ' · <span class="mono">' + esc(p.referredBy.accountId) + '</span>' : "") + ' <button type="button" class="minibtn" data-open-referrer="' + p.referredBy.id + '">Open partner</button></div>' : "") +
       (p.status === "pending" ? '<div class="row-meta">Account can sign in, but documents are not yet reviewed — it will not receive orders until activated.</div>' : "") +
       (p.adminNote ? '<div class="row-meta">Note: ' + esc(p.adminNote) + "</div>" : "") +
       '<div style="margin-top:8px;display:flex;align-items:center;gap:8px;flex-wrap:wrap;">' +

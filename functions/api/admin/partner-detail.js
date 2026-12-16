@@ -88,11 +88,24 @@ export async function onRequestGet(context) {
   const whatsappGroupId = await getGroupId(env.DB, id);
   const whatsappInstance = await getPinnedInstance(env.DB, id);
 
+  // Who referred this partner (registered through a ?ref= link). Best effort: older databases simply show nothing.
+  let referredBy = null;
+  try {
+    const refRow = await env.DB.prepare(
+      `SELECT r.id AS rid, r.company_name AS rname, r.account_id AS raccount
+       FROM partners p JOIN partners r ON r.id = p.referred_by_partner_id WHERE p.id = ?`
+    ).bind(id).first();
+    if (refRow) referredBy = { id: refRow.rid, companyName: refRow.rname || "", accountId: refRow.raccount || null };
+  } catch (e) {
+    referredBy = null;
+  }
+
   return Response.json({
     ok: true,
     partner: {
       whatsappGroupId: whatsappGroupId || "",
       whatsappInstance: whatsappInstance || 0,
+      referredBy: referredBy,
       id: partner.id,
       email: partner.email,
       companyName: partner.company_name,
