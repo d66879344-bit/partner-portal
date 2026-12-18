@@ -101,6 +101,30 @@ export async function onRequestGet(context) {
     referredByPartner = {};
   }
 
+  // The team's own notes and order of the list. Best effort: until someone has written a note or
+  // moved a partner these columns do not exist, and the list simply keeps its default order.
+  let extrasByPartner = {};
+  try {
+    const { results: extraRows } = await env.DB.prepare(
+      "SELECT id, private_notes, private_notes_at, sort_order FROM partners WHERE (private_notes IS NOT NULL AND private_notes != '') OR sort_order IS NOT NULL"
+    ).all();
+    (extraRows || []).forEach((r) => { extrasByPartner[r.id] = r; });
+  } catch (e) {
+    try {
+      const { results: sortRows } = await env.DB.prepare("SELECT id, sort_order FROM partners WHERE sort_order IS NOT NULL").all();
+      (sortRows || []).forEach((r) => { extrasByPartner[r.id] = r; });
+    } catch (e2) {
+      try {
+        const { results: noteRows } = await env.DB.prepare(
+          "SELECT id, private_notes, private_notes_at FROM partners WHERE private_notes IS NOT NULL AND private_notes != ''"
+        ).all();
+        (noteRows || []).forEach((r) => { extrasByPartner[r.id] = r; });
+      } catch (e3) {
+        extrasByPartner = {};
+      }
+    }
+  }
+
   const partners = (results || []).map((p) => ({
     id: p.id,
     referredBy: referredByPartner[p.id] || null,
@@ -122,6 +146,9 @@ export async function onRequestGet(context) {
     trialSimulateEnded: Number(p.trial_simulate_ended) === 1,
     pendingDocs: pendingDocsByPartner[p.id] || 0,
     hiddenAt: hiddenByPartner[p.id] || null,
+    notes: (extrasByPartner[p.id] && extrasByPartner[p.id].private_notes) || "",
+    notesAt: (extrasByPartner[p.id] && extrasByPartner[p.id].private_notes_at) || null,
+    sortOrder: extrasByPartner[p.id] && extrasByPartner[p.id].sort_order != null ? Number(extrasByPartner[p.id].sort_order) : null,
     agreement: agreementByPartner[p.id] || null,
     priceListDocId: (priceListByPartner[p.id] && priceListByPartner[p.id].id) || null,
     priceListFilename: (priceListByPartner[p.id] && priceListByPartner[p.id].filename) || null,

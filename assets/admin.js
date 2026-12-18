@@ -15,6 +15,8 @@
   var partnersPage = 1;
   var partnerCountryTab = ""; // "" = All countries
   var partnerView = "main";   // "main" = common list, "hidden" = partners moved to the Hidden tab
+  var notesDraft = {};        // partner id -> note text typed but not saved yet
+  var notesPopFor = null;     // partner id whose notes pop-up is open in the Partners list
   var ordersPage = 1;
   var financePage = 1;
   var passengers = [];
@@ -196,6 +198,244 @@
     });
   });
 
+
+  /* ---------- partner notes + manual order (admin only) ---------- */
+  var NOTE_ICON = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 4h14v16H5z"/><path d="M9 9h6M9 13h6M9 17h3"/></svg>';
+  var GRIP_ICON = '<svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true"><circle cx="9" cy="6" r="1.6"/><circle cx="15" cy="6" r="1.6"/><circle cx="9" cy="12" r="1.6"/><circle cx="15" cy="12" r="1.6"/><circle cx="9" cy="18" r="1.6"/><circle cx="15" cy="18" r="1.6"/></svg>';
+
+  function noteText(id) {
+    if (notesDraft[id] != null) return notesDraft[id];
+    var p = partnerById(id);
+    return (p && p.notes) || "";
+  }
+  function noteEditedLabel(id) {
+    var p = partnerById(id);
+    return p && p.notesAt ? "edited " + fmtDate(p.notesAt) : "no note yet";
+  }
+  var notesSavedAt = {};      // partner id -> when the note was saved (to show "Saved" for a moment, even after a redraw)
+  function noteJustSaved(id) { return !!notesSavedAt[id] && Date.now() - notesSavedAt[id] < 2500; }
+  function noteFootHtml(id) {
+    return '<span class="note-lock">Only in admin</span><span class="note-edited" data-note-edited>' + esc(noteEditedLabel(id)) + "</span>" +
+      '<span class="note-status' + (noteJustSaved(id) ? " ok" : "") + '" data-note-status>' + (noteJustSaved(id) ? "Saved" : "") + "</span>" +
+      '<button type="button" class="minibtn good note-save" data-note-save="' + id + '">Save</button>';
+  }
+  function detailNotesBlockHtml(id) {
+    return '<div class="block" data-note-block="' + id + '"><div class="block-title">Notes</div>' +
+      '<textarea class="note-field" rows="4" data-note-field="' + id + '" placeholder="Add a note about this partner (only your team sees it)">' + esc(noteText(id)) + "</textarea>" +
+      '<div class="note-foot">' + noteFootHtml(id) + "</div></div>";
+  }
+
+  // Saves the note typed in a pop-up or in the partner card.
+  async function saveNote(id, text, root) {
+    var st = root ? root.querySelector("[data-note-status]") : null;
+    var btn = root ? root.querySelector("[data-note-save]") : null;
+    if (btn) btn.disabled = true;
+    if (st) { st.className = "note-status"; st.textContent = "Saving…"; }
+    try {
+      var r = await api("/api/admin/partner-notes", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id: id, notes: text })
+      });
+      var p = partnerById(id);
+      if (p) { p.notes = r.notes || ""; p.notesAt = r.notesAt || null; }
+      delete notesDraft[id];
+      notesSavedAt[id] = Date.now();
+      refreshNoteViews(id);
+      renderPartners();   // also redraws the open card, which shows "Saved" from notesSavedAt
+      var pop = $("notesPop");
+      var popSt = pop && !pop.hidden && Number(pop.getAttribute("data-note-pop")) === id ? pop.querySelector("[data-note-status]") : null;
+      if (popSt) { popSt.className = "note-status ok"; popSt.textContent = "Saved"; }
+      setTimeout(function () {
+        [].forEach.call(document.querySelectorAll("[data-note-status]"), function (el) {
+          var host = el.closest("[data-note-block], #notesPop");
+          var hid = host && (host.getAttribute("data-note-block") || host.getAttribute("data-note-pop"));
+          if (Number(hid) === id && el.textContent === "Saved") { el.className = "note-status"; el.textContent = ""; }
+        });
+      }, 2600);
+    } catch (e) {
+      if (st) { st.className = "note-status err"; st.textContent = "Could not save. Try again."; }
+    } finally {
+      if (btn) btn.disabled = false;
+    }
+  }
+  // Keeps the pop-up and the open card in step after a save.
+  function refreshNoteViews(id) {
+    [].forEach.call(document.querySelectorAll('[data-note-field="' + id + '"], [data-note-pop-field="' + id + '"]'), function (ta) { ta.value = noteText(id); });
+    [].forEach.call(document.querySelectorAll("[data-note-edited]"), function (el) {
+      var host = el.closest("[data-note-block], #notesPop");
+      var hid = host && (host.getAttribute("data-note-block") || host.getAttribute("data-note-pop"));
+      if (Number(hid) === id) el.textContent = noteEditedLabel(id);
+    });
+  }
+
+  function ensureNotesPop() {
+    var el = $("notesPop");
+    if (el) return el;
+    el = document.createElement("div");
+    el.id = "notesPop";
+    el.className = "notes-pop";
+    el.hidden = true;
+    $("partnersListView").appendChild(el);
+    return el;
+  }
+  function openNotesPop(id) {
+    var p = partnerById(id);
+    if (!p) return;
+    notesPopFor = id;
+    var el = ensureNotesPop();
+    el.setAttribute("data-note-pop", id);
+    el.innerHTML = '<div class="notes-pop-head"><span>Notes · ' + esc(p.companyName) + '</span>' +
+      '<button type="button" class="notes-pop-x" data-notes-close aria-label="Close">&times;</button></div>' +
+      '<textarea class="note-field" rows="5" data-note-pop-field="' + id + '" placeholder="Add a note about this partner (only your team sees it)">' + esc(noteText(id)) + "</textarea>" +
+      '<div class="note-foot">' + noteFootHtml(id) + "</div>";
+    el.hidden = false;
+    positionNotesPop();
+    var ta = el.querySelector("textarea");
+    if (ta) { ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length); }
+  }
+  function closeNotesPop() {
+    notesPopFor = null;
+    var el = $("notesPop");
+    if (el) el.hidden = true;
+  }
+  // Puts the pop-up under the row of its partner. Closes it if that row is not on screen any more.
+  function positionNotesPop() {
+    var el = $("notesPop");
+    if (!el || el.hidden || notesPopFor == null) return;
+    var row = $("partnersList").querySelector('tr[data-toggle="' + notesPopFor + '"]');
+    if (!row || $("partnersListView").hidden) { closeNotesPop(); return; }
+    var base = $("partnersListView").getBoundingClientRect();
+    var rr = row.getBoundingClientRect();
+    var w = Math.min(440, base.width - 16);
+    el.style.width = w + "px";
+    el.style.top = Math.round(rr.bottom - base.top + 6) + "px";
+    // right edge of the row, but never beyond the visible part of the list (narrow screens scroll the table sideways)
+    var visRight = Math.min(rr.right, base.right) - base.left;
+    var left = Math.max(8, Math.min(Math.round(visRight - w - 8), Math.round(base.width - w - 8)));
+    el.style.left = left + "px";
+    el.style.setProperty("--arrow-x", Math.max(12, Math.min(w - 24, Math.round(visRight - 8 - 30 - left))) + "px");
+  }
+  window.addEventListener("resize", positionNotesPop);
+
+  document.addEventListener("input", function (e) {
+    var f = e.target.closest("[data-note-field], [data-note-pop-field]");
+    if (!f) return;
+    var id = Number(f.getAttribute("data-note-field") || f.getAttribute("data-note-pop-field"));
+    var p = partnerById(id);
+    var saved = (p && p.notes) || "";
+    if (f.value === saved) delete notesDraft[id]; else notesDraft[id] = f.value;
+    // keep the other copy (card / pop-up) in step while typing
+    [].forEach.call(document.querySelectorAll('[data-note-field="' + id + '"], [data-note-pop-field="' + id + '"]'), function (ta) { if (ta !== f) ta.value = f.value; });
+    var st = (f.closest("[data-note-block], #notesPop") || document).querySelector("[data-note-status]");
+    if (st) { st.className = "note-status"; st.textContent = ""; }
+  });
+  document.addEventListener("click", function (e) {
+    var save = e.target.closest("[data-note-save]");
+    if (save) {
+      var sid = Number(save.getAttribute("data-note-save"));
+      var host = save.closest("[data-note-block], #notesPop");
+      var ta = host && host.querySelector("textarea");
+      saveNote(sid, ta ? ta.value : noteText(sid), host);
+      return;
+    }
+    if (e.target.closest("[data-notes-close]")) { closeNotesPop(); return; }
+    var pop = $("notesPop");
+    if (pop && !pop.hidden && !e.target.closest("#notesPop") && !e.target.closest("[data-notes-open]")) closeNotesPop();
+  });
+  document.addEventListener("keydown", function (e) {
+    if (e.key === "Escape" && notesPopFor != null) closeNotesPop();
+  });
+
+  // Dragging a partner by its handle. Pointer events, so it works with a mouse and with a finger.
+  var dragState = null;
+  function dragRowAt(x, y) {
+    var el = document.elementFromPoint(x, y);
+    var tr = el && el.closest ? el.closest("#partnersList tr[data-toggle]") : null;
+    return tr;
+  }
+  function clearDropMarks() {
+    [].forEach.call($("partnersList").querySelectorAll(".drop-before, .drop-after"), function (r) { r.classList.remove("drop-before", "drop-after"); });
+  }
+  function onDragMove(e) {
+    if (!dragState) return;
+    e.preventDefault();
+    var tr = dragRowAt(e.clientX, e.clientY);
+    clearDropMarks();
+    dragState.target = null;
+    if (tr && tr !== dragState.row) {
+      var rect = tr.getBoundingClientRect();
+      var after = e.clientY > rect.top + rect.height / 2;
+      tr.classList.add(after ? "drop-after" : "drop-before");
+      dragState.target = tr;
+      dragState.after = after;
+    }
+    // scroll the page when the finger / pointer is near the top or bottom edge
+    if (e.clientY < 70) window.scrollBy(0, -14);
+    else if (e.clientY > window.innerHeight - 70) window.scrollBy(0, 14);
+  }
+  function onDragEnd(e) {
+    if (!dragState) return;
+    var st = dragState;
+    dragState = null;
+    document.removeEventListener("pointermove", onDragMove);
+    document.removeEventListener("pointerup", onDragEnd);
+    document.removeEventListener("pointercancel", onDragEnd);
+    document.body.classList.remove("is-dragging");
+    clearDropMarks();
+    st.row.classList.remove("dragging");
+    if (e.type === "pointercancel" || !st.target) return;
+    var ids = [].map.call($("partnersList").querySelectorAll("tr[data-toggle]"), function (r) { return Number(r.getAttribute("data-toggle")); });
+    var from = ids.indexOf(st.id);
+    ids.splice(from, 1);
+    var to = ids.indexOf(Number(st.target.getAttribute("data-toggle")));
+    ids.splice(st.after ? to + 1 : to, 0, st.id);
+    commitPartnerOrder(ids);
+  }
+  document.addEventListener("pointerdown", function (e) {
+    var h = e.target.closest ? e.target.closest("[data-drag-handle]") : null;
+    if (!h || (e.pointerType === "mouse" && e.button !== 0)) return;
+    var row = h.closest("tr[data-toggle]");
+    if (!row) return;
+    e.preventDefault();
+    dragState = { id: Number(row.getAttribute("data-toggle")), row: row, target: null, after: false };
+    row.classList.add("dragging");
+    document.body.classList.add("is-dragging");
+    document.addEventListener("pointermove", onDragMove, { passive: false });
+    document.addEventListener("pointerup", onDragEnd);
+    document.addEventListener("pointercancel", onDragEnd);
+  });
+
+  // pageIds = the rows of the current page after the move. Everyone not on the page keeps their place.
+  async function commitPartnerOrder(pageIds) {
+    var onPage = {};
+    pageIds.forEach(function (id) { onPage[id] = true; });
+    var queue = pageIds.slice();
+    var next = partners.map(function (p) { return onPage[p.id] ? partnerById(queue.shift()) : p; });
+    partners = next;
+    partners.forEach(function (p, i) { p.sortOrder = i + 1; });
+    opLastKey = "";
+    renderPartners();
+    populatePartnerSelect();
+    var st = $("partnersStatus");
+    try {
+      await api("/api/admin/partners-order", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ order: partners.map(function (p) { return p.id; }) })
+      });
+      st.className = "status ok";
+      st.textContent = "Order saved";
+      setTimeout(function () {
+        if (st.textContent === "Order saved") { st.className = "status"; st.textContent = visiblePartners().length + " partner(s)" + (hiddenPartners().length ? ", " + hiddenPartners().length + " hidden" : ""); }
+      }, 2000);
+    } catch (e) {
+      st.className = "status err";
+      st.textContent = "Could not save the order. Reloading…";
+      loadPartners(true);
+    }
+  }
+
   /* ---------- partners ---------- */
   async function loadPartners(silent) {
     if (!silent) {
@@ -205,6 +445,7 @@
     try {
       var data = await api("/api/admin/partners");
       partners = data.partners || [];
+      sortPartnersByManualOrder();
       updatePartnersNavBadge();
       updatePartnerViewTabs();
       renderPartnerCountryTabs();
@@ -232,6 +473,19 @@
   }
 
   // Partners in the common list (not hidden). Counters, dots and country tabs only look at these.
+  // The team's own order: partners moved by hand come first in that order, everyone else keeps the
+  // default order (newest first) after them. Everything that lists partners follows this order.
+  function sortPartnersByManualOrder() {
+    var idx = {};
+    partners.forEach(function (p, i) { idx[p.id] = i; });
+    partners.sort(function (a, b) {
+      var ao = a.sortOrder == null ? Infinity : a.sortOrder;
+      var bo = b.sortOrder == null ? Infinity : b.sortOrder;
+      if (ao !== bo) return ao < bo ? -1 : 1;
+      return idx[a.id] - idx[b.id];
+    });
+  }
+  function partnerById(id) { return partners.filter(function (x) { return x.id === id; })[0] || null; }
   function isPartnerHidden(id) { var x = partners.filter(function (q) { return q.id === id; })[0]; return !!(x && x.hiddenAt); }
   function visiblePartners() { return partners.filter(function (p) { return !p.hiddenAt; }); }
   function hiddenPartners() { return partners.filter(function (p) { return !!p.hiddenAt; }); }
@@ -517,6 +771,7 @@
     if (!rows.length) {
       $("partnersList").innerHTML = '<tr><td colspan="9" class="empty-cell">' + (partnerView === "hidden" ? "No hidden partners." : "No matching partners.") + "</td></tr>";
       $("partnersPager").innerHTML = "";
+      closeNotesPop();
       return;
     }
     var pageResult = window.Paginate ? Paginate.slice(rows, partnersPage, PAGE_SIZE) : { page: 1, pages: 1, items: rows };
@@ -524,7 +779,8 @@
     $("partnersList").innerHTML = pageResult.items.map(function (p) {
       var flagged = p.pendingDocs > 0 && !p.hiddenAt;   // hidden partners create no notifications
       return '<tr class="data-row' + (flagged ? " row-review" : "") + '" data-toggle="' + p.id + '">' +
-        '<td class="col-main">' + esc(p.companyName) +
+        '<td class="col-main"><span class="drag-handle" data-drag-handle title="Drag to arrange partners in your own order" aria-label="Drag to reorder">' + GRIP_ICON + "</span>" + esc(p.companyName) +
+        (p.notes ? ' <button type="button" class="note-ico" data-notes-open="' + p.id + '" title="Notes" aria-label="Notes">' + NOTE_ICON + "</button>" : "") +
         (p.referredBy ? ' <span class="badge-referral" title="Referred by ' + esc(p.referredBy.companyName) + '">Referral</span>' : "") +
         (flagged ? '<span class="review-flag"><i></i>' + p.pendingDocs + " to review</span>" : "") + "</td>" +
         '<td class="cell-email" style="user-select:text;cursor:text;">' + esc(p.email) + "</td>" +
@@ -541,6 +797,7 @@
     }).join("");
     $("partnersPager").innerHTML = window.Paginate ? Paginate.barHtml(pageResult.page, pageResult.pages) : "";
     if (openId != null) renderDetail(openId);
+    positionNotesPop();
   }
 
   // One-off catch-up: push every existing partner to the Google Sheet (in chunks of 15).
@@ -586,6 +843,14 @@
     await loadPartners(true);
   }
   $("partnersList").addEventListener("click", async function (e) {
+    var noteBtn = e.target.closest("[data-notes-open]");
+    if (noteBtn) {
+      e.stopPropagation();
+      var nid = Number(noteBtn.getAttribute("data-notes-open"));
+      if (notesPopFor === nid && !$("notesPop").hidden) closeNotesPop(); else openNotesPop(nid);
+      return;
+    }
+    if (e.target.closest("[data-drag-handle]")) return;
     var unhide = e.target.closest("[data-partner-unhide]");
     if (unhide) {
       e.stopPropagation();
@@ -734,7 +999,7 @@
         ? '<button type="button" class="minibtn good" data-partner-hide="' + p.id + '" data-hidden="1">Return to pool</button>'
         : '<button type="button" class="minibtn" data-partner-hide="' + p.id + '" data-hidden="0" data-partner-name="' + esc(p.companyName) + '">Hide from list</button>') +
       '<button type="button" class="minibtn ghost-crit" data-partner-delete="' + p.id + '" data-partner-name="' + esc(p.companyName) + '" style="margin-left:auto;">Delete partner</button>' +
-      "</div></div>" +
+      "</div></div>" + detailNotesBlockHtml(p.id) +
       '<div class="block"><div class="block-title">Billing &amp; payment</div>' +
       '<div class="row-meta" style="margin-bottom:6px;">Payment details (editable here, or by the partner in their own account — same record, last save wins)</div>' +
       '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">' +
@@ -1337,6 +1602,10 @@
     });
     if (!opCountryTouched || !byCountry[opCountry]) opCountry = codes[0] || "";
     var list = opCountry ? byCountry[opCountry].partners.slice().sort(function (a, b) {
+      // partners placed by hand in the Partners tab keep that order; the rest follow, busiest first
+      if (a.sortOrder != null && b.sortOrder != null) return a.sortOrder - b.sortOrder;
+      if (a.sortOrder != null) return -1;
+      if (b.sortOrder != null) return 1;
       return ((counts[b.id] || 0) - (counts[a.id] || 0)) || String(a.companyName).localeCompare(String(b.companyName));
     }) : [];
     var prev = Number($("opPartner").value);

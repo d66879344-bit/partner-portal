@@ -367,3 +367,24 @@ select.sp-need { border-color: var(--sp); box-shadow: 0 0 0 2px rgba(194,65,12,.
 .badge-referral { display: inline-block; font-size: 11px; font-weight: 600; line-height: 1; padding: 3px 8px; border-radius: 99px; background: #f1eafe; color: #6d28d9; vertical-align: middle; margin-left: 4px; }
 .row-meta.ref-line { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 .row-meta.ref-line .badge-referral { margin-left: 0; }
+
+/* Partner notes and manual order (admin only) */
+#partnersListView { position: relative; }
+.drag-handle { display: inline-flex; vertical-align: middle; margin: -2px 8px -2px -6px; padding: 4px 2px; color: var(--ink-2); cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none; border-radius: 6px; }
+.drag-handle:hover { color: var(--ink); background: var(--surface-2); }
+body.is-dragging, body.is-dragging * { cursor: grabbing !important; user-select: none; -webkit-user-select: none; }
+tr.dragging td { opacity: .45; }
+tr.drop-before td { box-shadow: inset 0 2px 0 var(--accent); }
+tr.drop-after td { box-shadow: inset 0 -2px 0 var(--accent); }
+.note-ico { display: inline-flex; align-items: center; justify-content: center; width: 26px; height: 26px; margin-left: 8px; padding: 0; vertical-align: middle; border-radius: 7px; border: 1px solid var(--accent); background: var(--accent-soft); color: var(--accent); cursor: pointer; }
+.note-ico:hover { background: #DCEBFA; }
+.notes-pop { position: absolute; z-index: 30; box-sizing: border-box; background: var(--surface); border: 1px solid var(--accent); border-radius: 10px; padding: 12px; box-shadow: 0 8px 24px rgba(16,24,40,.16); }
+.notes-pop[hidden] { display: none; }
+.notes-pop:before { content: ""; position: absolute; top: -6px; right: 22px; width: 10px; height: 10px; background: var(--surface); border-left: 1px solid var(--accent); border-top: 1px solid var(--accent); transform: rotate(45deg); }
+.notes-pop-head { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; font-weight: 600; font-size: 13px; }
+.notes-pop-x { margin-left: auto; border: 0; background: none; color: var(--ink-2); font-size: 20px; line-height: 1; cursor: pointer; padding: 0 4px; }
+.note-field { width: 100%; box-sizing: border-box; min-height: 90px; font-size: 13px; line-height: 1.5; }
+.note-foot { display: flex; align-items: center; gap: 10px; margin-top: 8px; font-size: 12px; color: var(--ink-2); flex-wrap: wrap; }
+.note-foot .note-save { margin-left: auto; }
+.note-status.ok { color: var(--good); }
+.note-status.err { color: var(--crit); }
