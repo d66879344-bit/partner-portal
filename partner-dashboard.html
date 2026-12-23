@@ -259,6 +259,21 @@
     color: #F2B705; background: rgba(242,183,5,.18); border-radius: 999px; padding: 3px 8px;
   }
   .dash-nav .tab[aria-pressed="true"] .tab-dot { background: rgba(242,183,5,.3); }
+  /* ---------- price list (partner uploads their own) ---------- */
+  .pl-banner { display: flex; align-items: center; gap: 14px; background: var(--warn-bg); border: 1px solid var(--warn-border); color: var(--warn-ink); border-radius: 10px; padding: 14px 18px; margin-bottom: 18px; }
+  .pl-banner[hidden] { display: none; }
+  .pl-banner svg { flex: none; }
+  .pl-banner strong { display: block; font-size: 14px; }
+  .pl-banner p { margin: 2px 0 0; font-size: 13px; }
+  .pl-banner .minibtn { margin-left: auto; flex: none; }
+  .pl-drop { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; text-align: center; border: 2px dashed var(--line-strong, #C9D2DD); border-radius: 12px; padding: 36px 20px; cursor: pointer; background: var(--surface-2, #F5F7FA); transition: border-color .15s, background .15s; }
+  .pl-drop:hover, .pl-drop.drag { border-color: var(--focus); background: var(--accent-soft); }
+  .pl-drop-ico { color: var(--focus); }
+  .pl-drop-title { font-weight: 600; font-size: 15px; }
+  .pl-drop-hint { font-size: 12.5px; color: var(--ink-2); }
+  .pl-row { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+  .pl-row .doc-row { flex: 1; min-width: 260px; }
+  @media (max-width: 600px) { .pl-banner { flex-wrap: wrap; } .pl-banner .minibtn { margin-left: 0; } }
   .alert-banner { display: flex; align-items: center; gap: 14px; background: var(--crit-bg); border: 1px solid #F3B7AE; border-radius: 10px; padding: 14px 18px; }
   .alert-banner svg { flex: none; color: var(--crit); }
   .alert-banner strong { display: block; font-size: 14px; }
@@ -428,6 +443,11 @@
         <span data-i18n="nav_contract">Contract</span>
         <span class="tab-dot" id="contractTabDot" hidden title="Confirmation needed" data-i18n="nav_incomplete">Incomplete</span>
       </button>
+      <button type="button" class="tab" data-tab="pricelist" aria-pressed="false">
+        <svg width="17" height="17" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M3 10.4V4a1 1 0 0 1 1-1h6.4a1 1 0 0 1 .7.3l6.2 6.2a1 1 0 0 1 0 1.4l-5.5 5.5a1 1 0 0 1-1.4 0L3.3 11.1a1 1 0 0 1-.3-.7Z" stroke-linejoin="round"/><circle cx="7" cy="7" r="1.2" fill="currentColor" stroke="none"/></svg>
+        <span data-i18n="nav_pricelist">Price list</span>
+        <span class="tab-dot" id="priceListTabDot" hidden title="Price list needed" data-i18n="nav_incomplete">Incomplete</span>
+      </button>
       <button type="button" class="tab" data-tab="referrals" aria-pressed="false">
         <svg width="17" height="17" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M8 12a4 4 0 0 1 0-5.6l2-2a4 4 0 0 1 5.6 5.6l-1 1" stroke-linecap="round"/><path d="M12 8a4 4 0 0 1 0 5.6l-2 2a4 4 0 0 1-5.6-5.6l1-1" stroke-linecap="round"/></svg>
         <span data-i18n="nav_referrals">Referrals</span>
@@ -461,6 +481,15 @@
         <div class="dash-pagehead">
           <h1 data-i18n="dash_orders_title">Orders</h1>
           <p class="sub" data-i18n="dash_orders_sub">Orders assigned to you by the admin. Accept or decline before someone else is asked.</p>
+        </div>
+
+        <div class="pl-banner" id="priceListBanner" hidden>
+          <svg width="22" height="22" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M3 10.4V4a1 1 0 0 1 1-1h6.4a1 1 0 0 1 .7.3l6.2 6.2a1 1 0 0 1 0 1.4l-5.5 5.5a1 1 0 0 1-1.4 0L3.3 11.1a1 1 0 0 1-.3-.7Z" stroke-linejoin="round"/><circle cx="7" cy="7" r="1.2" fill="currentColor" stroke="none"/></svg>
+          <div>
+            <strong data-i18n="pl_banner_title">Please upload your price list</strong>
+            <p data-i18n="pl_banner_body">We need it to offer you the right orders. It takes a minute.</p>
+          </div>
+          <button type="button" class="minibtn good" id="priceListBannerBtn" data-i18n="pl_banner_btn">Upload price list</button>
         </div>
 
         <div class="stat-grid">
@@ -812,6 +841,15 @@
         </div>
       </div>
       <div class="card section-card" id="contractCard"></div>
+    </section>
+
+    <section class="panel" id="panel-pricelist">
+      <div class="dash-pagehead">
+        <h1 data-i18n="pl_title">Price list</h1>
+        <p class="sub" data-i18n="pl_sub">Upload your current prices so we can match you with the right orders. You can replace the file at any time.</p>
+      </div>
+      <div class="card section-card" id="priceListCard"></div>
+      <input type="file" id="priceListFile" hidden accept=".pdf,.doc,.docx,.xls,.xlsx,.jpg,.jpeg,.png,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,image/jpeg,image/png">
     </section>
 
     <section class="panel" id="panel-referrals">

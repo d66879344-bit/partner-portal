@@ -134,6 +134,7 @@
     if (tabKey === "contract") loadAgreement(false).catch(function () {});
     if (tabKey === "company" || tabKey === "account" || tabKey === "ridepool") refreshMeSilently().catch(function () {});
     if (tabKey === "referrals") loadReferrals().catch(function () {});
+    if (tabKey === "pricelist" || tabKey === "orders") loadPriceList().catch(function () {});
   }
   $("mainTabs").querySelectorAll(".tab").forEach(function (tab) {
     tab.addEventListener("click", function () {
@@ -2292,6 +2293,106 @@
     if (ownerType === "vehicle") renderVehicleForm(); else renderDriverForm();
   });
 
+  /* ---------- price list ----------
+     The partner can upload their own price list (one file; a new upload
+     replaces the old one). Admin can also upload one from the partner card;
+     in both cases it is a documents row with owner_type='price_list', so a
+     partner who already has a price list on file (from either side) sees no
+     banner and no "Incomplete" dot. Endpoint: functions/api/partner/price-list.js */
+  var myPriceList = undefined; // undefined = not loaded yet, null = none on file
+  var PL_ALLOWED_EXT = ["pdf", "doc", "docx", "xls", "xlsx", "jpg", "jpeg", "png"];
+  var PL_MAX_BYTES = 20 * 1024 * 1024;
+
+  function plT(key, fallback) { return window.I18N ? I18N.t(key) : fallback; }
+
+  function updatePriceListUI() {
+    var needs = myPriceList === null; // only once we know there is none
+    if ($("priceListTabDot")) $("priceListTabDot").hidden = !needs;
+    if ($("priceListBanner")) $("priceListBanner").hidden = !needs;
+  }
+
+  function renderPriceListPanel() {
+    var el = $("priceListCard");
+    if (!el) return;
+    var drop = function () {
+      return '<label class="pl-drop" id="priceListDrop" for="priceListFile">' +
+        '<span class="pl-drop-ico">' + UPLOAD_ICON + '</span>' +
+        '<span class="pl-drop-title">' + esc(plT("pl_drop_title", "Click to upload your price list")) + '</span>' +
+        '<span class="pl-drop-hint">' + esc(plT("pl_drop_hint", "PDF, Excel, Word, JPG or PNG · up to 20 MB")) + '</span>' +
+        '</label>';
+    };
+    if (!myPriceList) {
+      el.innerHTML = drop() + '<p class="status" id="priceListStatus" role="status" aria-live="polite"></p>';
+    } else {
+      el.innerHTML = '<div class="pl-row"><div class="doc-row">' +
+        '<div class="doc-icon">' + FILE_ICON + '</div>' +
+        '<div class="doc-meta"><div class="doc-name">' + esc(myPriceList.filename || "price list") + '</div>' +
+        '<div class="doc-sub">' + esc(plT("pl_uploaded_on", "Uploaded")) + " " + esc(fmtDate(myPriceList.uploadedAt)) + '</div></div>' +
+        '<span class="badge badge-approved" style="flex:none;">' + esc(plT("pl_on_file", "On file")) + '</span>' +
+        '<a class="minibtn" href="/api/partner/file?id=' + myPriceList.id + '" target="_blank" rel="noopener">' + esc(plT("btn_download", "Download")) + '</a>' +
+        '</div>' +
+        '<label class="minibtn" for="priceListFile" style="cursor:pointer;">' + esc(plT("pl_replace", "Replace file")) + '</label></div>' +
+        '<p class="sub" style="margin-top:12px;">' + esc(plT("pl_replace_hint", "You can replace the file at any time.")) + '</p>' +
+        '<p class="status" id="priceListStatus" role="status" aria-live="polite"></p>';
+    }
+    var dz = $("priceListDrop");
+    if (dz) {
+      ["dragenter", "dragover"].forEach(function (ev) { dz.addEventListener(ev, function (e) { e.preventDefault(); dz.classList.add("drag"); }); });
+      ["dragleave", "drop"].forEach(function (ev) { dz.addEventListener(ev, function (e) { e.preventDefault(); dz.classList.remove("drag"); }); });
+      dz.addEventListener("drop", function (e) {
+        var f = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
+        if (f) uploadPriceList(f);
+      });
+    }
+  }
+
+  async function loadPriceList() {
+    var data = await api("/api/partner/price-list");
+    myPriceList = data.priceList || null;
+    updatePriceListUI();
+    var st = $("priceListStatus");
+    var keep = st ? { text: st.textContent, cls: st.className } : null;
+    renderPriceListPanel();
+    if (keep && keep.text) { $("priceListStatus").textContent = keep.text; $("priceListStatus").className = keep.cls; }
+  }
+
+  async function uploadPriceList(file) {
+    var st = $("priceListStatus");
+    function say(text, cls) { st = $("priceListStatus"); if (st) { st.textContent = text; st.className = "status" + (cls ? " " + cls : ""); } }
+    var ext = (file.name.split(".").pop() || "").toLowerCase();
+    if (PL_ALLOWED_EXT.indexOf(ext) === -1) { say(plT("pl_err_type", "This file type is not supported. Use PDF, Excel, Word, JPG or PNG."), "err"); return; }
+    if (file.size > PL_MAX_BYTES) { say(plT("pl_err_size", "The file is larger than 20 MB."), "err"); return; }
+    if (!file.size) { say(plT("pl_err_generic", "Could not upload the file. Please try again."), "err"); return; }
+    say(plT("pl_uploading", "Uploading…"));
+    var fd = new FormData();
+    fd.append("file", file);
+    try {
+      var res = await fetch("/api/partner/price-list", { method: "POST", body: fd });
+      if (res.status === 401) { window.location.href = "/login.html"; return; }
+      var data = await res.json().catch(function () { return {}; });
+      if (!res.ok) {
+        say(data.error === "file_too_large" ? plT("pl_err_size", "The file is larger than 20 MB.")
+          : data.error === "invalid_type" ? plT("pl_err_type", "This file type is not supported. Use PDF, Excel, Word, JPG or PNG.")
+          : plT("pl_err_generic", "Could not upload the file. Please try again."), "err");
+        return;
+      }
+      await loadPriceList();
+      say(plT("pl_saved", "Price list saved."), "ok");
+    } catch (e) {
+      say(plT("pl_err_generic", "Could not upload the file. Please try again."), "err");
+    }
+  }
+
+  $("priceListFile").addEventListener("change", function () {
+    var f = this.files && this.files[0];
+    this.value = "";
+    if (f) uploadPriceList(f);
+  });
+  $("priceListBannerBtn").addEventListener("click", function () {
+    var tab = $("mainTabs").querySelector('.tab[data-tab="pricelist"]');
+    if (tab) tab.click();
+  });
+
   /* ---------- boot ---------- */
   (async function () {
     // loadMe, loadOrders and loadFleet are independent of each other — a
@@ -2304,6 +2405,7 @@
       loadFleet().catch(function (e) {}),
       loadInvoice().catch(function (e) {}),
       loadReferrals().catch(function (e) {}),
+      loadPriceList().catch(function (e) {}),
     ]);
     // After loadMe, so the window opens in the partner's own language.
     loadAgreement(true).catch(function (e) {});

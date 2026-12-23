@@ -27,6 +27,7 @@
     en: {
       nav_orders: "Your Orders", nav_company: "Company", nav_fleet: "Fleet", nav_finance: "Finance", nav_ridepool: "Ride Pool", nav_account: "Account", nav_today: "Today",
       nav_incomplete: "Incomplete",
+      nav_pricelist: "Price list", pl_title: "Price list", pl_sub: "Upload your current prices so we can match you with the right orders. You can replace the file at any time.", pl_banner_title: "Please upload your price list", pl_banner_body: "We need it to offer you the right orders. It takes a minute.", pl_banner_btn: "Upload price list", pl_drop_title: "Click to upload your price list", pl_drop_hint: "PDF, Excel, Word, JPG or PNG · up to 20 MB", pl_on_file: "On file", pl_uploaded_on: "Uploaded", pl_replace: "Replace file", pl_replace_hint: "You can replace the file at any time.", pl_uploading: "Uploading…", pl_saved: "Price list saved.", pl_err_type: "This file type is not supported. Use PDF, Excel, Word, JPG or PNG.", pl_err_size: "The file is larger than 20 MB.", pl_err_generic: "Could not upload the file. Please try again.",
       search_placeholder: "Search by order #, route or partner…",
       today_sub: "Your trips for today, sorted by pickup time.", today_empty: "No trips scheduled for today.",
       pay_details_alert_title: "Payment details are missing", pay_details_alert_body: "Add your bank details below — required before you can generate your invoice.",
@@ -161,6 +162,7 @@
     ru: {
       nav_orders: "Мои заказы", nav_company: "Компания", nav_fleet: "Автопарк", nav_finance: "Финансы", nav_ridepool: "Пул поездок", nav_account: "Аккаунт", nav_today: "Сегодня",
       nav_incomplete: "Не завершено",
+      nav_pricelist: "Прайс-лист", pl_title: "Прайс-лист", pl_sub: "Загрузите актуальные цены, чтобы мы подбирали вам подходящие заказы. Файл можно заменить в любой момент.", pl_banner_title: "Загрузите ваш прайс-лист", pl_banner_body: "Он нужен, чтобы мы предлагали вам подходящие заказы. Это займёт минуту.", pl_banner_btn: "Загрузить прайс-лист", pl_drop_title: "Нажмите, чтобы загрузить прайс-лист", pl_drop_hint: "PDF, Excel, Word, JPG или PNG · до 20 МБ", pl_on_file: "Загружен", pl_uploaded_on: "Загружено", pl_replace: "Заменить файл", pl_replace_hint: "Файл можно заменить в любой момент.", pl_uploading: "Загрузка…", pl_saved: "Прайс-лист сохранён.", pl_err_type: "Этот тип файла не поддерживается. Используйте PDF, Excel, Word, JPG или PNG.", pl_err_size: "Файл больше 20 МБ.", pl_err_generic: "Не удалось загрузить файл. Попробуйте ещё раз.",
       search_placeholder: "Поиск по номеру заказа, маршруту или партнёру…",
       today_sub: "Ваши поездки на сегодня, по времени подачи.", today_empty: "На сегодня поездок нет.",
       pay_details_alert_title: "Не указаны платёжные реквизиты", pay_details_alert_body: "Укажите банковские реквизиты ниже — это нужно для формирования инвойса.",
@@ -295,6 +297,7 @@
     es: {
       nav_orders: "Mis pedidos", nav_company: "Empresa", nav_fleet: "Flota", nav_finance: "Finanzas", nav_ridepool: "Grupo de viajes", nav_account: "Cuenta", nav_today: "Hoy",
       nav_incomplete: "Incompleto",
+      nav_pricelist: "Lista de precios", pl_title: "Lista de precios", pl_sub: "Sube tus precios actuales para que podamos asignarte los pedidos adecuados. Puedes reemplazar el archivo en cualquier momento.", pl_banner_title: "Sube tu lista de precios", pl_banner_body: "La necesitamos para ofrecerte los pedidos adecuados. Solo lleva un minuto.", pl_banner_btn: "Subir lista de precios", pl_drop_title: "Haz clic para subir tu lista de precios", pl_drop_hint: "PDF, Excel, Word, JPG o PNG · hasta 20 MB", pl_on_file: "Archivada", pl_uploaded_on: "Subido", pl_replace: "Reemplazar archivo", pl_replace_hint: "Puedes reemplazar el archivo en cualquier momento.", pl_uploading: "Subiendo…", pl_saved: "Lista de precios guardada.", pl_err_type: "Este tipo de archivo no es compatible. Usa PDF, Excel, Word, JPG o PNG.", pl_err_size: "El archivo supera los 20 MB.", pl_err_generic: "No se pudo subir el archivo. Inténtalo de nuevo.",
       search_placeholder: "Buscar por n.º de pedido, ruta o socio…",
       today_sub: "Tus viajes de hoy, ordenados por hora de recogida.", today_empty: "No hay viajes programados para hoy.",
       pay_details_alert_title: "Faltan los datos de pago", pay_details_alert_body: "Añade tus datos bancarios abajo — necesarios para generar tu factura.",
@@ -429,6 +432,7 @@
     el: {
       nav_orders: "Οι παραγγελίες μου", nav_company: "Εταιρεία", nav_fleet: "Στόλος", nav_finance: "Οικονομικά", nav_ridepool: "Δεξαμενή διαδρομών", nav_account: "Λογαριασμός", nav_today: "Σήμερα",
       nav_incomplete: "Ατελές",
+      nav_pricelist: "Τιμοκατάλογος", pl_title: "Τιμοκατάλογος", pl_sub: "Ανεβάστε τις τρέχουσες τιμές σας, ώστε να σας αναθέτουμε τις κατάλληλες παραγγελίες. Μπορείτε να αντικαταστήσετε το αρχείο οποιαδήποτε στιγμή.", pl_banner_title: "Ανεβάστε τον τιμοκατάλογό σας", pl_banner_body: "Τον χρειαζόμαστε για να σας προτείνουμε τις κατάλληλες παραγγελίες. Παίρνει ένα λεπτό.", pl_banner_btn: "Ανέβασμα τιμοκαταλόγου", pl_drop_title: "Κάντε κλικ για να ανεβάσετε τον τιμοκατάλογό σας", pl_drop_hint: "PDF, Excel, Word, JPG ή PNG · έως 20 MB", pl_on_file: "Σε αρχείο", pl_uploaded_on: "Ανέβηκε", pl_replace: "Αντικατάσταση αρχείου", pl_replace_hint: "Μπορείτε να αντικαταστήσετε το αρχείο οποιαδήποτε στιγμή.", pl_uploading: "Ανέβασμα…", pl_saved: "Ο τιμοκατάλογος αποθηκεύτηκε.", pl_err_type: "Αυτός ο τύπος αρχείου δεν υποστηρίζεται. Χρησιμοποιήστε PDF, Excel, Word, JPG ή PNG.", pl_err_size: "Το αρχείο υπερβαίνει τα 20 MB.", pl_err_generic: "Αδυναμία ανεβάσματος αρχείου. Δοκιμάστε ξανά.",
       search_placeholder: "Αναζήτηση με αριθμό παραγγελίας, διαδρομή ή συνεργάτη…",
       today_sub: "Οι διαδρομές σας για σήμερα, ταξινομημένες κατά ώρα παραλαβής.", today_empty: "Δεν υπάρχουν προγραμματισμένες διαδρομές για σήμερα.",
       pay_details_alert_title: "Λείπουν τα στοιχεία πληρωμής", pay_details_alert_body: "Προσθέστε τα τραπεζικά σας στοιχεία παρακάτω — απαιτούνται για τη δημιουργία του τιμολογίου σας.",
@@ -563,6 +567,7 @@
     fr: {
       nav_orders: "Mes commandes", nav_company: "Entreprise", nav_fleet: "Flotte", nav_finance: "Finances", nav_ridepool: "Pool de courses", nav_account: "Compte", nav_today: "Aujourd'hui",
       nav_incomplete: "Incomplet",
+      nav_pricelist: "Tarifs", pl_title: "Liste de tarifs", pl_sub: "Téléversez vos tarifs actuels pour que nous puissions vous proposer les bonnes courses. Vous pouvez remplacer le fichier à tout moment.", pl_banner_title: "Veuillez téléverser votre liste de tarifs", pl_banner_body: "Nous en avons besoin pour vous proposer les bonnes courses. Cela prend une minute.", pl_banner_btn: "Téléverser la liste de tarifs", pl_drop_title: "Cliquez pour téléverser votre liste de tarifs", pl_drop_hint: "PDF, Excel, Word, JPG ou PNG · jusqu'à 20 Mo", pl_on_file: "Enregistrée", pl_uploaded_on: "Téléversé", pl_replace: "Remplacer le fichier", pl_replace_hint: "Vous pouvez remplacer le fichier à tout moment.", pl_uploading: "Téléversement…", pl_saved: "Liste de tarifs enregistrée.", pl_err_type: "Ce type de fichier n'est pas pris en charge. Utilisez PDF, Excel, Word, JPG ou PNG.", pl_err_size: "Le fichier dépasse 20 Mo.", pl_err_generic: "Impossible de téléverser le fichier. Veuillez réessayer.",
       search_placeholder: "Rechercher par n° de commande, trajet ou partenaire…",
       today_sub: "Vos courses du jour, triées par heure de prise en charge.", today_empty: "Aucune course prévue aujourd'hui.",
       pay_details_alert_title: "Les informations de paiement sont manquantes", pay_details_alert_body: "Ajoutez vos coordonnées bancaires ci-dessous — nécessaires pour générer votre facture.",
@@ -697,6 +702,7 @@
     pt: {
       nav_orders: "Meus pedidos", nav_company: "Empresa", nav_fleet: "Frota", nav_finance: "Finanças", nav_ridepool: "Grupo de viagens", nav_account: "Conta", nav_today: "Hoje",
       nav_incomplete: "Incompleto",
+      nav_pricelist: "Tabela de preços", pl_title: "Tabela de preços", pl_sub: "Carregue os seus preços atuais para podermos atribuir-lhe os pedidos certos. Pode substituir o ficheiro a qualquer momento.", pl_banner_title: "Carregue a sua tabela de preços", pl_banner_body: "Precisamos dela para lhe oferecer os pedidos certos. Demora um minuto.", pl_banner_btn: "Carregar tabela de preços", pl_drop_title: "Clique para carregar a sua tabela de preços", pl_drop_hint: "PDF, Excel, Word, JPG ou PNG · até 20 MB", pl_on_file: "Em ficheiro", pl_uploaded_on: "Carregado", pl_replace: "Substituir ficheiro", pl_replace_hint: "Pode substituir o ficheiro a qualquer momento.", pl_uploading: "A carregar…", pl_saved: "Tabela de preços guardada.", pl_err_type: "Este tipo de ficheiro não é suportado. Use PDF, Excel, Word, JPG ou PNG.", pl_err_size: "O ficheiro excede 20 MB.", pl_err_generic: "Não foi possível carregar o ficheiro. Tente novamente.",
       search_placeholder: "Pesquisar por n.º de pedido, rota ou parceiro…",
       today_sub: "As suas viagens de hoje, ordenadas por hora de embarque.", today_empty: "Não há viagens agendadas para hoje.",
       pay_details_alert_title: "Faltam os dados de pagamento", pay_details_alert_body: "Adicione os seus dados bancários abaixo — necessários para gerar a sua fatura.",
