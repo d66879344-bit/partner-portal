@@ -1,0 +1,224 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Academy admin</title>
+<meta name="robots" content="noindex">
+<style>
+  :root { --bg:#EEF2F6; --surface:#fff; --ink:#0E2A47; --ink-2:#51677E; --line:#DEE4EA; --line-strong:#B9C6D4; --accent:#1476D4; --accent-hover:#0F5FAE; --good:#1B6F46; --good-bg:#E1F2E9; --crit:#B42318; --crit-bg:#FCE6E3; --warn-bg:#FDF6E0; --warn-ink:#7A5B00; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 14.5px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  .wrap { max-width: 980px; margin: 0 auto; padding: 24px 18px 80px; }
+  h1 { font-size: 24px; margin: 0 0 4px; }
+  .sub { color: var(--ink-2); margin: 0 0 18px; }
+  .top { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 16px; }
+  .top .sp { flex: 1; }
+  .btn { border: 1px solid var(--line-strong); background: var(--surface); color: var(--ink); border-radius: 9px; padding: 8px 14px; font: inherit; font-weight: 600; font-size: 13.5px; cursor: pointer; }
+  .btn:hover { border-color: var(--accent); color: var(--accent); }
+  .btn.pri { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .btn.pri:hover { background: var(--accent-hover); color: #fff; }
+  .btn.dng { color: var(--crit); }
+  .btn:disabled { opacity: .55; cursor: default; }
+  .gate { max-width: 360px; margin: 14vh auto 0; background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 24px; }
+  .gate h1 { font-size: 20px; }
+  input[type=text], input[type=password], input[type=number], textarea, select { width: 100%; border: 1px solid var(--line-strong); border-radius: 8px; padding: 8px 10px; font: inherit; background: #fff; color: var(--ink); }
+  textarea { resize: vertical; min-height: 64px; }
+  label.f { display: block; font-size: 12px; font-weight: 700; color: var(--ink-2); text-transform: uppercase; letter-spacing: .05em; margin: 10px 0 4px; }
+  .lesson { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 16px 18px; margin-bottom: 14px; }
+  .lesson.off { border-style: dashed; }
+  .lh { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .lh .num { font-weight: 700; color: var(--ink-2); width: 26px; }
+  .lh .t { font-weight: 700; font-size: 16px; flex: 1; min-width: 160px; }
+  .badge { font-size: 11.5px; font-weight: 700; padding: 3px 9px; border-radius: 999px; }
+  .badge.on { background: var(--good-bg); color: var(--good); }
+  .badge.off { background: var(--warn-bg); color: var(--warn-ink); }
+  .badge.none { background: #ECEFF3; color: var(--ink-2); }
+  .body { margin-top: 10px; }
+  .two { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  @media (max-width: 640px) { .two { grid-template-columns: 1fr; } }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-top: 12px; }
+  .row .sp { flex: 1; }
+  .up { background: #F7F9FC; border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; margin-top: 10px; }
+  .up .cur { font-size: 13px; color: var(--ink-2); margin-bottom: 6px; }
+  .bar { height: 6px; background: #E3E8EE; border-radius: 99px; overflow: hidden; margin-top: 8px; display: none; }
+  .bar i { display: block; height: 100%; width: 0; background: var(--accent); transition: width .15s; }
+  .msg { font-size: 13px; margin-top: 6px; min-height: 18px; }
+  .msg.ok { color: var(--good); } .msg.err { color: var(--crit); }
+  .hint { font-size: 12.5px; color: var(--ink-2); }
+  .chk { display: flex; align-items: center; gap: 8px; font-weight: 600; }
+  .chk input { width: auto; }
+  details > summary { cursor: pointer; font-weight: 600; color: var(--accent); margin-top: 10px; }
+</style>
+</head>
+<body>
+<div class="gate" id="gate">
+  <h1>Academy admin</h1>
+  <p class="sub">Enter the admin password.</p>
+  <input type="password" id="pw" autocomplete="current-password" placeholder="Password">
+  <div class="row"><button class="btn pri" id="pwBtn" type="button">Open</button></div>
+  <p class="msg err" id="pwMsg"></p>
+</div>
+
+<div class="wrap" id="main" hidden>
+  <div class="top">
+    <div><h1>Academy lessons</h1><p class="sub" style="margin:0;">Change the text, the order and the video of each lesson. The public page is <a href="/academy.html" target="_blank">/academy</a>.</p></div>
+    <span class="sp"></span>
+    <button class="btn pri" id="addBtn" type="button">+ Add lesson</button>
+  </div>
+  <div id="list"></div>
+</div>
+
+<script>
+(function () {
+  var $ = function (id) { return document.getElementById(id); };
+  var secret = "";
+  var lessons = [];
+  var storageOk = true;
+  var openIds = {};
+
+  function esc(s) { return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); }
+  async function api(path, opts) {
+    var res = await fetch(path + (path.indexOf("?") === -1 ? "?" : "&") + "secret=" + encodeURIComponent(secret), opts);
+    if (res.status === 401) throw new Error("unauthorized");
+    var data = await res.json().catch(function () { return {}; });
+    if (!res.ok) throw new Error(data.error || "request_failed");
+    return data;
+  }
+  function post(body) { return api("/api/admin/academy", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }); }
+  var ERR = { title_required: "Enter a title.", invalid_type: "This file type is not allowed (video: mp4 or webm; picture: jpg, png or webp).", file_too_large: "The file is too large (video up to 95 MB, picture up to 3 MB).", storage_not_configured: "File storage is not connected.", unauthorized: "Wrong password." };
+  function errText(e) { return ERR[e && e.message] || "Something went wrong. Try again."; }
+  function fmtDur(s) { s = Math.round(Number(s) || 0); return s ? Math.floor(s / 60) + ":" + ("0" + (s % 60)).slice(-2) : ""; }
+
+  function badge(l) {
+    var hasVideo = l.hasUploadedVideo || l.videoUrl;
+    if (!hasVideo) return '<span class="badge none">No video</span>';
+    return l.published ? '<span class="badge on">Published</span>' : '<span class="badge off">Hidden</span>';
+  }
+  function render() {
+    $("list").innerHTML = lessons.map(function (l, i) {
+      var open = openIds[l.id];
+      var vCur = l.hasUploadedVideo ? "Uploaded file" + (l.duration ? " (" + fmtDur(l.duration) + ")" : "") : (l.videoUrl ? esc(l.videoUrl) : "no video yet");
+      return '<div class="lesson' + (l.published ? "" : " off") + '" data-id="' + l.id + '">' +
+        '<div class="lh"><span class="num">' + (i + 1) + '</span><span class="t">' + esc(l.title) + "</span>" + badge(l) +
+        '<button class="btn" data-act="up"' + (i === 0 ? " disabled" : "") + ' title="Move up">↑</button>' +
+        '<button class="btn" data-act="down"' + (i === lessons.length - 1 ? " disabled" : "") + ' title="Move down">↓</button>' +
+        '<button class="btn" data-act="toggle">' + (open ? "Close" : "Edit") + "</button></div>" +
+        (open ? '<div class="body">' +
+          '<div class="two"><div><label class="f">Title</label><input type="text" data-f="title" value="' + esc(l.title) + '"></div>' +
+          '<div><label class="f">Section</label><input type="text" data-f="section" value="' + esc(l.section) + '"></div></div>' +
+          '<label class="f">Short description</label><textarea data-f="description">' + esc(l.description) + "</textarea>" +
+          '<label class="f">Step-by-step guide (one step per line)</label><textarea data-f="steps" style="min-height:130px;">' + esc(l.steps) + "</textarea>" +
+          '<label class="chk" style="margin-top:12px;"><input type="checkbox" data-f="published"' + (l.published ? " checked" : "") + '> Show this lesson on the public page</label>' +
+          '<div class="up"><div class="cur">Video: ' + vCur + '</div>' +
+          '<input type="file" data-up="video" accept="video/mp4,video/webm"' + (storageOk ? "" : " disabled") + '>' +
+          '<div class="hint">mp4 or webm, up to 95 MB. A new file replaces the current one.</div>' +
+          '<div class="bar"><i></i></div><div class="msg" data-m="video"></div></div>' +
+          '<div class="up"><div class="cur">Cover picture: ' + (l.hasUploadedPoster ? "uploaded" : (l.posterUrl ? esc(l.posterUrl) : "none")) + '</div>' +
+          '<input type="file" data-up="poster" accept="image/jpeg,image/png,image/webp"' + (storageOk ? "" : " disabled") + '>' +
+          '<div class="hint">jpg, png or webp, up to 3 MB.</div><div class="msg" data-m="poster"></div></div>' +
+          '<details><summary>Use a file from the site instead of an upload</summary>' +
+          '<label class="f">Video address</label><input type="text" data-f="videoUrl" value="' + esc(l.videoUrl) + '" placeholder="/assets/academy/video-1.mp4">' +
+          '<label class="f">Cover address</label><input type="text" data-f="posterUrl" value="' + esc(l.posterUrl) + '" placeholder="/assets/academy/video-1.jpg">' +
+          '<label class="f">Length in seconds</label><input type="number" min="0" data-f="duration" value="' + (l.duration || 0) + '"></details>' +
+          '<div class="row"><button class="btn pri" data-act="save">Save</button><span class="sp"></span><button class="btn dng" data-act="delete">Delete</button></div>' +
+          '<div class="msg" data-m="save"></div></div>' : "") +
+        "</div>";
+    }).join("") || '<p class="sub">No lessons yet.</p>';
+  }
+
+  async function load() {
+    var d = await api("/api/admin/academy");
+    lessons = d.lessons; storageOk = d.storage !== false;
+    render();
+  }
+
+  function msg(card, kind, text, cls) { var m = card.querySelector('[data-m="' + kind + '"]'); if (m) { m.textContent = text || ""; m.className = "msg " + (cls || ""); } }
+
+  function readVideoDuration(file) {
+    return new Promise(function (resolve) {
+      var v = document.createElement("video"); v.preload = "metadata";
+      var u = URL.createObjectURL(file);
+      v.onloadedmetadata = function () { var d = v.duration; URL.revokeObjectURL(u); resolve(isFinite(d) ? Math.round(d) : 0); };
+      v.onerror = function () { URL.revokeObjectURL(u); resolve(0); };
+      v.src = u;
+    });
+  }
+  function upload(card, id, kind, file) {
+    return new Promise(async function (resolve) {
+      var fd = new FormData();
+      fd.append("id", id); fd.append("kind", kind); fd.append("file", file);
+      if (kind === "video") fd.append("duration", String(await readVideoDuration(file)));
+      var bar = card.querySelector(".bar"), fill = bar && bar.querySelector("i");
+      var xhr = new XMLHttpRequest();
+      xhr.open("POST", "/api/admin/academy-upload?secret=" + encodeURIComponent(secret));
+      if (kind === "video" && bar) { bar.style.display = "block"; fill.style.width = "0"; }
+      xhr.upload.onprogress = function (e) { if (kind === "video" && e.lengthComputable && fill) fill.style.width = Math.round(e.loaded / e.total * 100) + "%"; };
+      xhr.onload = function () {
+        var data = {}; try { data = JSON.parse(xhr.responseText); } catch (e) {}
+        if (xhr.status >= 200 && xhr.status < 300) { resolve({ ok: true }); }
+        else resolve({ ok: false, error: data.error });
+      };
+      xhr.onerror = function () { resolve({ ok: false }); };
+      msg(card, kind, "Uploading…", "");
+      xhr.send(fd);
+    });
+  }
+
+  $("list").addEventListener("change", async function (e) {
+    var inp = e.target.closest("[data-up]"); if (!inp || !inp.files[0]) return;
+    var card = inp.closest(".lesson"), id = Number(card.getAttribute("data-id")), kind = inp.getAttribute("data-up");
+    var res = await upload(card, id, kind, inp.files[0]);
+    if (res.ok) { msg(card, kind, "Uploaded.", "ok"); await load(); var c2 = document.querySelector('.lesson[data-id="' + id + '"]'); if (c2) msg(c2, kind, "Uploaded.", "ok"); }
+    else msg(card, kind, errText({ message: res.error }), "err");
+  });
+
+  $("list").addEventListener("click", async function (e) {
+    var b = e.target.closest("[data-act]"); if (!b) return;
+    var card = b.closest(".lesson"), id = Number(card.getAttribute("data-id")), act = b.getAttribute("data-act");
+    var l = lessons.filter(function (x) { return x.id === id; })[0];
+    try {
+      if (act === "toggle") { openIds[id] = !openIds[id]; render(); return; }
+      if (act === "up" || act === "down") { await post({ action: "move", id: id, dir: act === "up" ? -1 : 1 }); await load(); return; }
+      if (act === "save") {
+        var g = function (n) { var el = card.querySelector('[data-f="' + n + '"]'); return el ? el.value : ""; };
+        var pub = card.querySelector('[data-f="published"]').checked;
+        b.disabled = true;
+        await post({ action: "save", id: id, title: g("title"), section: g("section"), description: g("description"), steps: g("steps"), videoUrl: g("videoUrl"), posterUrl: g("posterUrl"), duration: g("duration"), published: pub });
+        await load(); var c2 = document.querySelector('.lesson[data-id="' + id + '"]'); if (c2) msg(c2, "save", "Saved.", "ok");
+        return;
+      }
+      if (act === "delete") {
+        if (!confirm("Delete this lesson? Its video will be removed.")) return;
+        await post({ action: "delete", id: id }); delete openIds[id]; await load();
+      }
+    } catch (err) { b.disabled = false; msg(card, "save", errText(err), "err"); }
+  });
+
+  $("addBtn").addEventListener("click", async function () {
+    var title = prompt("Title of the new lesson:");
+    if (!title || !title.trim()) return;
+    try { var r = await post({ action: "create", title: title.trim(), section: lessons.length ? lessons[lessons.length - 1].section : "" }); await load(); openIds[r.id] = true; render(); }
+    catch (err) { alert(errText(err)); }
+  });
+
+  async function enter(s) {
+    secret = s;
+    try {
+      await load();
+      try { sessionStorage.setItem("fdi_secret", secret); } catch (e) {}
+      $("gate").hidden = true; $("main").hidden = false;
+    } catch (e) {
+      secret = "";
+      $("gate").hidden = false; $("main").hidden = true;
+      $("pwMsg").textContent = errText(e);
+    }
+  }
+  $("pwBtn").addEventListener("click", function () { var v = $("pw").value.trim(); if (v) enter(v); });
+  $("pw").addEventListener("keydown", function (e) { if (e.key === "Enter") $("pwBtn").click(); });
+  var saved = ""; try { saved = sessionStorage.getItem("fdi_secret") || ""; } catch (e) {}
+  if (saved) enter(saved);
+})();
+</script>
+</body>
+</html>

@@ -16,7 +16,18 @@ function docShape(d) {
 // Aggregate review status for a vehicle/driver from its own documents only
 // (ignores slots that are required but have no document yet, so a brand new
 // vehicle/driver without any uploads shows as "pending" rather than "rejected").
-function aggregateStatus(docs) {
+// Only the latest upload of each document slot counts: when a partner replaces a
+// rejected document, the old rejected one must no longer hold the status at "rejected".
+function aggregateStatus(allDocs) {
+  const latest = new Map();
+  allDocs.forEach((d) => {
+    const key = d.field || ("id" + d.id);
+    const cur = latest.get(key);
+    const newer = !cur || String(d.uploadedAt || "") > String(cur.uploadedAt || "") ||
+      (String(d.uploadedAt || "") === String(cur.uploadedAt || "") && d.id > cur.id);
+    if (newer) latest.set(key, d);
+  });
+  const docs = Array.from(latest.values());
   if (!docs.length) return "pending";
   if (docs.some((d) => d.status === "rejected")) return "rejected";
   if (docs.every((d) => d.status === "approved")) return "approved";
