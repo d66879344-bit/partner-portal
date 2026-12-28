@@ -529,7 +529,7 @@
     if (fs && p.status !== fs) return false;
     if (partnerView !== "hidden" && partnerCountryTab && p.country !== partnerCountryTab) return false;
     if (ft) {
-      var info = window.TrialInfo ? TrialInfo.compute(p.trialStartedAt, p.trialSimulateEnded) : { state: "not_started" };
+      var info = window.TrialInfo ? TrialInfo.compute(p.trialStartedAt, p.trialSimulateEnded, p.trialDays) : { state: "not_started" };
       if (info.state !== ft) return false;
     }
     if (fo) {
@@ -539,14 +539,38 @@
     return true;
   }
 
-  function trialPillHtml(startedAt, forceEnded) {
+  function fmtTrialDate(d) {
+    if (!d) return "";
+    return d.getUTCDate() + " " + ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"][d.getUTCMonth()] + " " + d.getUTCFullYear();
+  }
+
+  // Partner detail: the admin can set this partner's own trial length.
+  function trialLengthBlockHtml(p) {
+    if (!window.TrialInfo) return "";
+    var info = TrialInfo.compute(p.trialStartedAt, p.trialSimulateEnded, p.trialDays);
+    var line = info.state === "not_started"
+      ? "The trial has not started yet: it starts with this partner's first completed order."
+      : "Started " + fmtTrialDate(info.start) + ", ends " + fmtTrialDate(info.end) + ".";
+    return '<div class="block"><div class="block-title">Trial period</div>' +
+      '<div class="row-meta" style="margin-bottom:6px;">Leave the field empty for the standard ' + TrialInfo.TRIAL_DAYS + ' days. ' + esc(line) + '</div>' +
+      '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">' +
+      '<label style="font-size:12.5px;color:var(--ink-2);">Trial length, days' +
+      '<input type="number" min="1" max="365" step="1" data-trial-days="' + p.id + '" value="' + (p.trialDays ? esc(String(p.trialDays)) : "") + '" placeholder="' + TrialInfo.TRIAL_DAYS + '" style="margin-left:6px;width:80px;">' +
+      "</label>" +
+      '<button type="button" class="minibtn" data-trial-save="' + p.id + '">Save</button>' +
+      '<button type="button" class="minibtn" data-trial-reset="' + p.id + '">Reset to ' + TrialInfo.TRIAL_DAYS + '</button>' +
+      '<span class="status" id="trialDaysStatus-' + p.id + '" style="margin:0;"></span>' +
+      "</div></div>";
+  }
+
+  function trialPillHtml(startedAt, forceEnded, days) {
     if (!window.TrialInfo) return "—";
-    var info = TrialInfo.compute(startedAt, forceEnded);
+    var info = TrialInfo.compute(startedAt, forceEnded, days);
     if (info.state === "not_started") {
       return '<span class="badge badge-not_started">Not started</span>';
     }
-    var label = info.state === "ended" ? "Ended" : "Day " + info.dayNumber + "/" + TrialInfo.TRIAL_DAYS;
-    var pct = Math.max(0, Math.min(100, Math.round((info.dayNumber / TrialInfo.TRIAL_DAYS) * 100)));
+    var label = info.state === "ended" ? "Ended" : "Day " + info.dayNumber + "/" + info.totalDays;
+    var pct = Math.max(0, Math.min(100, Math.round((info.dayNumber / info.totalDays) * 100)));
     return '<div class="trial-pill">' +
       '<span class="trial-pill-badge badge badge-' + info.state + '">' + esc(label) + "</span>" +
       '<div class="trial-bar-track" style="width:70px;margin-top:4px;"><div class="trial-bar-fill' +
@@ -787,7 +811,7 @@
         "<td>" + esc(p.countryName || p.country) + "</td>" +
         '<td class="mono">' + esc(fmtDate(p.createdAt)) + "</td>" +
         "<td>" + badge(p.status) + "</td>" +
-        "<td>" + trialPillHtml(p.trialStartedAt, p.trialSimulateEnded) + "</td>" +
+        "<td>" + trialPillHtml(p.trialStartedAt, p.trialSimulateEnded, p.trialDays) + "</td>" +
         "<td>" + (p.organization ? esc(p.organization) : '<span style="color:var(--ink-2);">—</span>') + "</td>" +
         "<td>" + agreementCellHtml(p.agreement) + "</td>" +
         (p.hiddenAt
@@ -1029,6 +1053,7 @@
           "</div>"
         : "") +
       "</div>" +
+      trialLengthBlockHtml(p) +
       '<div class="block"><div class="block-title">Passenger data</div>' +
       '<div style="display:flex;align-items:flex-start;gap:12px;">' +
       '<label class="toggle-switch" style="flex:none;margin-top:2px;"><input type="checkbox" data-hide-pax="' + p.id + '"' + (p.hidePassengerData ? " checked" : "") + '><span class="slider"></span></label>' +
@@ -1387,8 +1412,37 @@
     var uploadPriceList = e.target.closest("[data-price-list-upload]");
     var moveInvoice = e.target.closest("[data-invoice-move]");
     var invoicePdfBtn = e.target.closest("[data-invoice-pdf]");
-    if (!savePay && !agView && !uploadPriceList && !moveInvoice && !invoicePdfBtn) return;
+    var trialSave = e.target.closest("[data-trial-save]");
+    var trialReset = e.target.closest("[data-trial-reset]");
+    if (!savePay && !agView && !uploadPriceList && !moveInvoice && !invoicePdfBtn && !trialSave && !trialReset) return;
     e.stopPropagation();
+
+    if (trialSave || trialReset) {
+      var tpid2 = Number((trialSave || trialReset).getAttribute(trialSave ? "data-trial-save" : "data-trial-reset"));
+      var tInput = document.querySelector('[data-trial-days="' + tpid2 + '"]');
+      var tStatus = document.getElementById("trialDaysStatus-" + tpid2);
+      var tVal = trialReset ? "" : (tInput ? tInput.value.trim() : "");
+      var tNum = tVal === "" ? null : Math.round(Number(tVal));
+      if (tNum !== null && !(tNum >= 1 && tNum <= 365)) {
+        if (tStatus) tStatus.textContent = "Enter a number of days from 1 to 365.";
+        return;
+      }
+      try {
+        var tRes = await api("/api/admin/partner-trial-days", {
+          method: "POST", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ id: tpid2, days: tNum })
+        });
+        var newDays = (tRes && tRes.trialDays) || null;
+        var tListItem = partners.find(function (x) { return x.id === tpid2; });
+        if (tListItem) tListItem.trialDays = newDays;
+        if (detailCache[tpid2]) detailCache[tpid2].partner.trialDays = newDays;
+        renderPartners();
+        refreshDetail(tpid2);
+      } catch (err) {
+        if (tStatus) tStatus.textContent = "Could not save. Try again.";
+      }
+      return;
+    }
 
     if (savePay) {
       var ppid = Number(savePay.getAttribute("data-pay-save"));

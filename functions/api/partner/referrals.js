@@ -1,5 +1,6 @@
 import { getPartnerId } from "../../_lib/auth.js";
 import { generateUniqueAccountId } from "../../_lib/account-id.js";
+import { trialCol } from "../../_lib/trial.js";
 
 // 7% of every completed order amount earned by a partner this partner
 // referred, accrued as a running cumulative total. Grouped by currency —
@@ -35,7 +36,7 @@ export async function onRequestGet(context) {
   }
 
   const { results: referred } = await env.DB.prepare(
-    "SELECT id, company_name, status, created_at, trial_started_at, trial_simulate_ended FROM partners WHERE referred_by_partner_id = ? ORDER BY created_at DESC"
+    "SELECT id, company_name, status, created_at, trial_started_at, trial_simulate_ended" + (await trialCol(env)) + " FROM partners WHERE referred_by_partner_id = ? ORDER BY created_at DESC"
   ).bind(partnerId).all();
 
   const referredPartners = referred || [];
@@ -66,6 +67,7 @@ export async function onRequestGet(context) {
       createdAt: p.created_at,
       trialStartedAt: p.trial_started_at || null,
       trialSimulateEnded: Number(p.trial_simulate_ended) === 1,
+      trialDays: p.trial_days || null,
       bonusByCurrency: sumByCurrency(perPartnerOrders[p.id]),
     })),
   });

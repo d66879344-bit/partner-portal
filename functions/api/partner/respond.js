@@ -1,6 +1,6 @@
 import { getPartnerId } from "../../_lib/auth.js";
 import { notifySheet } from "../../_lib/sheet-sync.js";
-import { computeTrial } from "../../_lib/trial.js";
+import { computeTrial, trialCol } from "../../_lib/trial.js";
 import { isSpecialRide } from "../../_lib/special-ride.js";
 
 export async function onRequestPost(context) {
@@ -28,7 +28,7 @@ export async function onRequestPost(context) {
     // From the very first order until the 30-day trial is over a partner can't decline; they ask for a change instead
     // (/api/partner/order-request). Enforced here, not only by hiding the button.
     if (action === "decline") {
-      const partner = await env.DB.prepare("SELECT trial_started_at, trial_simulate_ended FROM partners WHERE id = ?").bind(partnerId).first();
+      const partner = await env.DB.prepare("SELECT trial_started_at, trial_simulate_ended" + (await trialCol(env)) + " FROM partners WHERE id = ?").bind(partnerId).first();
       const trial = computeTrial(partner);
       if (!trial.ended) return Response.json({ error: "decline_not_allowed_in_trial" }, { status: 403 });
     }

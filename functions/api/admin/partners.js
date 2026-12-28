@@ -1,5 +1,6 @@
 import { checkAdminSecret } from "../../_lib/auth.js";
 import { ensureAgreementTables } from "../../_lib/agreements.js";
+import { trialCol } from "../../_lib/trial.js";
 
 export async function onRequestGet(context) {
   const { request, env } = context;
@@ -11,10 +12,11 @@ export async function onRequestGet(context) {
   // — fall back to the query without them if they haven't been migrated on
   // this database yet, so a pending migration degrades gracefully rather
   // than breaking the whole partners list.
+  const tdCol = await trialCol(env);
   let results;
   try {
     ({ results } = await env.DB.prepare(
-      `SELECT id, email, company_name, contact_name, phone, country, country_name, service_city, status, created_at, activated_at, trial_started_at, organization, account_id, billing_company, billing_email, trial_simulate_ended
+      `SELECT id, email, company_name, contact_name, phone, country, country_name, service_city, status, created_at, activated_at, trial_started_at, organization, account_id, billing_company, billing_email, trial_simulate_ended${tdCol}
        FROM partners ORDER BY created_at DESC`
     ).all());
   } catch (e) {
@@ -144,6 +146,7 @@ export async function onRequestGet(context) {
     billingCompany: p.billing_company || null,
     billingEmail: p.billing_email || null,
     trialSimulateEnded: Number(p.trial_simulate_ended) === 1,
+    trialDays: p.trial_days || null,
     pendingDocs: pendingDocsByPartner[p.id] || 0,
     hiddenAt: hiddenByPartner[p.id] || null,
     notes: (extrasByPartner[p.id] && extrasByPartner[p.id].private_notes) || "",

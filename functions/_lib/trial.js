@@ -1,4 +1,4 @@
-// Starts a partner's 30-day trial the first time (and only the first time)
+// Starts a partner's trial the first time (and only the first time)
 // one of their orders reaches status 'completed'. Safe to call on every
 // completion — the WHERE guard makes it a no-op once the column is set.
 export async function startTrialIfNeeded(env, partnerId) {
@@ -9,6 +9,37 @@ export async function startTrialIfNeeded(env, partnerId) {
 
 const TRIAL_DAYS = 30;
 const DAY_MS = 24 * 60 * 60 * 1000;
+
+// A partner's own trial length (partners.trial_days, set by the admin), or the
+// standard 30 days when none is set or the value is out of range.
+export function trialDaysOf(partnerRow) {
+  const n = Math.round(Number(partnerRow && partnerRow.trial_days));
+  return n >= 1 && n <= 365 ? n : TRIAL_DAYS;
+}
+
+// Makes sure partners.trial_days exists (adds it on first use, nothing to run by
+// hand). Resolves to true when the column is there; endpoints add it to their
+// SELECT only then, so a failed migration can never break them.
+let trialDaysReady = null;
+export async function ensureTrialDays(env) {
+  if (trialDaysReady) return trialDaysReady;
+  const p = (async () => {
+    try {
+      const info = await env.DB.prepare("PRAGMA table_info(partners)").all();
+      const has = ((info && info.results) || []).some((c) => c.name === "trial_days");
+      if (!has) await env.DB.prepare("ALTER TABLE partners ADD COLUMN trial_days INTEGER").run();
+      return true;
+    } catch (e) {
+      return false;
+    }
+  })();
+  const ok = await p;
+  trialDaysReady = ok ? p : null;
+  return ok;
+}
+export async function trialCol(env) {
+  return (await ensureTrialDays(env)) ? ", trial_days" : "";
+}
 
 function utcDateOnly(d) {
   return Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate());
@@ -23,11 +54,12 @@ export function computeTrial(partnerRow) {
   }
   const start = new Date(String(partnerRow.trial_started_at).replace(" ", "T") + "Z");
   const startDay = utcDateOnly(start);
-  const end = new Date(startDay + TRIAL_DAYS * DAY_MS);
+  const total = trialDaysOf(partnerRow);
+  const end = new Date(startDay + total * DAY_MS);
   if (Number(partnerRow.trial_simulate_ended) === 1) {
     return { ended: true, start, end };
   }
   const nowDay = utcDateOnly(new Date());
   const elapsedDays = Math.round((nowDay - startDay) / DAY_MS);
-  return { ended: elapsedDays >= TRIAL_DAYS, start, end };
+  return { ended: elapsedDays >= total, start, end };
 }

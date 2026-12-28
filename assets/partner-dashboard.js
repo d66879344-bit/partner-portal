@@ -186,14 +186,26 @@
     if (!d) return "";
     return pad2(d.getDate()) + "/" + pad2(d.getMonth() + 1) + "/" + d.getFullYear();
   }
-  function renderTrial(startedAt, forceEnded) {
+  // The explanatory texts say "30 days"; show this partner's own length instead.
+  function fixTrialText(days) {
+    try {
+      var n = window.TrialInfo ? TrialInfo.daysOf(days) : 30;
+      if (!window.I18N || n === 30) return;
+      ["trial_sub", "ridepool_locked_body"].forEach(function (key) {
+        var el = document.querySelector('[data-i18n="' + key + '"]');
+        if (el) el.textContent = I18N.t(key).replace("30", String(n));
+      });
+    } catch (e) { /* cosmetic only */ }
+  }
+  function renderTrial(startedAt, forceEnded, days) {
     // Defensive on purpose: this is a secondary display, and must never be
     // able to take down the rest of the account/orders/fleet rendering if
     // something here is missing or unexpected (e.g. mid-rollout of a schema
     // change on the server).
     try {
+      fixTrialText(days);
       if (!window.TrialInfo || !$("trialCard") || !$("trialChip")) return;
-      var info = TrialInfo.compute(startedAt, forceEnded);
+      var info = TrialInfo.compute(startedAt, forceEnded, days);
       // Once the trial has ended, the partner stops seeing this altogether —
       // no "Ended" state lingering on their own dashboard. The admin side
       // still shows it (so the admin can track who's past their trial).
@@ -203,10 +215,10 @@
         return;
       }
       $("trialCard").hidden = false;
-      $("trialDayLabel").textContent = "Day " + info.dayNumber + " / " + TrialInfo.TRIAL_DAYS;
+      $("trialDayLabel").textContent = "Day " + info.dayNumber + " / " + info.totalDays;
       $("trialBadge").innerHTML = '<span class="badge badge-' + info.state + '">' +
         info.daysLeft + " day" + (info.daysLeft === 1 ? "" : "s") + " left</span>";
-      var pct = Math.max(0, Math.min(100, Math.round((info.dayNumber / TrialInfo.TRIAL_DAYS) * 100)));
+      var pct = Math.max(0, Math.min(100, Math.round((info.dayNumber / info.totalDays) * 100)));
       var fill = $("trialBarFill");
       fill.style.width = pct + "%";
       fill.className = "trial-bar-fill" + (info.state === "ending" ? " ending" : "");
@@ -354,14 +366,15 @@
           await api("/api/partner/account-update", { method: "POST", json: true, body: JSON.stringify({ language: lang }) });
           me.language = lang;
         } catch (e) { /* language still applies locally even if the save fails */ }
+        fixTrialText(me.trialDays);
       });
       renderOrders(lastOrders);
       renderFinance(lastOrders);
     }
 
-    renderTrial(me.trialStartedAt, me.trialSimulateEnded);
+    renderTrial(me.trialStartedAt, me.trialSimulateEnded, me.trialDays);
     try {
-      var rpInfo = window.TrialInfo ? TrialInfo.compute(me.trialStartedAt, me.trialSimulateEnded) : { state: "not_started" };
+      var rpInfo = window.TrialInfo ? TrialInfo.compute(me.trialStartedAt, me.trialSimulateEnded, me.trialDays) : { state: "not_started" };
       rpSetUnlocked(rpInfo.state === "ended");
     } catch (e) { /* never let this block the rest of loadMe */ }
     initRidePool();
@@ -428,9 +441,10 @@
     me.status = fresh.status;
     me.trialStartedAt = fresh.trialStartedAt;
     me.trialSimulateEnded = fresh.trialSimulateEnded;
-    renderTrial(me.trialStartedAt, me.trialSimulateEnded);
+    me.trialDays = fresh.trialDays;
+    renderTrial(me.trialStartedAt, me.trialSimulateEnded, me.trialDays);
     try {
-      var rpInfo = window.TrialInfo ? TrialInfo.compute(me.trialStartedAt, me.trialSimulateEnded) : { state: "not_started" };
+      var rpInfo = window.TrialInfo ? TrialInfo.compute(me.trialStartedAt, me.trialSimulateEnded, me.trialDays) : { state: "not_started" };
       rpSetUnlocked(rpInfo.state === "ended");
     } catch (e) { /* never let this block the rest of refreshMeSilently */ }
     $("acctStatus").innerHTML = badge(fresh.status);
@@ -578,7 +592,7 @@
   function inTrial() {
     if (!me || !window.TrialInfo) return false;
     // Applies from the very first order (trial not started yet) until the trial has ended.
-    return TrialInfo.compute(me.trialStartedAt, me.trialSimulateEnded).state !== "ended";
+    return TrialInfo.compute(me.trialStartedAt, me.trialSimulateEnded, me.trialDays).state !== "ended";
   }
   function declineBtnHtml(o) {
     return inTrial()
@@ -1966,9 +1980,9 @@
     if (p.status !== "active") {
       return '<span class="badge badge-not_started">' + esc(window.I18N ? I18N.t("ref_awaiting_review") : "Awaiting document review") + "</span>";
     }
-    var info = window.TrialInfo ? TrialInfo.compute(p.trialStartedAt, p.trialSimulateEnded) : { state: "not_started" };
+    var info = window.TrialInfo ? TrialInfo.compute(p.trialStartedAt, p.trialSimulateEnded, p.trialDays) : { state: "not_started" };
     if (info.state === "active" || info.state === "ending") {
-      return '<span class="badge badge-pending">' + esc((window.I18N ? I18N.t("ref_trial_day") : "Trial · day") + " " + info.dayNumber + "/" + (window.TrialInfo ? TrialInfo.TRIAL_DAYS : 30)) + "</span>";
+      return '<span class="badge badge-pending">' + esc((window.I18N ? I18N.t("ref_trial_day") : "Trial · day") + " " + info.dayNumber + "/" + info.totalDays) + "</span>";
     }
     return '<span class="badge badge-active">' + esc(window.I18N ? I18N.t("ref_active") : "Active") + "</span>";
   }

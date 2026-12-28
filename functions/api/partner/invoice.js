@@ -1,5 +1,5 @@
 import { getPartnerId } from "../../_lib/auth.js";
-import { computeTrial } from "../../_lib/trial.js";
+import { computeTrial, trialCol } from "../../_lib/trial.js";
 import { entityKeyFor } from "../../_lib/billing-entities.js";
 import { buildInvoiceDoc, shapeInvoice } from "../../_lib/invoice-doc.js";
 
@@ -18,7 +18,7 @@ export async function onRequestGet(context) {
   if (!env.DB) return Response.json({ error: "database_not_configured" }, { status: 500 });
 
   const partner = await env.DB.prepare(
-    "SELECT trial_started_at, trial_simulate_ended FROM partners WHERE id = ?"
+    "SELECT trial_started_at, trial_simulate_ended" + (await trialCol(env)) + " FROM partners WHERE id = ?"
   ).bind(partnerId).first();
   const trial = computeTrial(partner);
 
@@ -44,13 +44,13 @@ export async function onRequestPost(context) {
       let partner;
       try {
         partner = await env.DB.prepare(
-          `SELECT account_id, trial_started_at, trial_simulate_ended, billing_company, organization,
+          `SELECT account_id, trial_started_at, trial_simulate_ended${await trialCol(env)}, billing_company, organization,
                   pay_account_holder, pay_bank_name, pay_account_number, pay_swift, pay_currency
            FROM partners WHERE id = ?`
         ).bind(partnerId).first();
       } catch (e) {
         partner = await env.DB.prepare(
-          `SELECT account_id, trial_started_at, trial_simulate_ended, billing_company,
+          `SELECT account_id, trial_started_at, trial_simulate_ended${await trialCol(env)}, billing_company,
                   pay_account_holder, pay_bank_name, pay_account_number, pay_swift, pay_currency
            FROM partners WHERE id = ?`
         ).bind(partnerId).first();
