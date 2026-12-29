@@ -3,6 +3,7 @@ import { checkAdminSecret } from "../../_lib/auth.js";
 import { normStatus as normInvoiceStatus } from "../../_lib/invoice-doc.js";
 import { getGroupId, getPinnedInstance } from "../../_lib/whatsapp.js";
 import { getPartnerAgreement } from "../../_lib/agreements.js";
+import { trialCol } from "../../_lib/trial.js";
 
 function docShape(d) {
   return {
@@ -31,11 +32,12 @@ export async function onRequestGet(context) {
   // migration-invoicing-referrals-contract.sql / migration-contract-confirm.sql)
   // — fall back to the query without them if they haven't been migrated on
   // this database yet.
+  const tdCol = await trialCol(env);
   let partner;
   try {
     partner = await env.DB.prepare(
       `SELECT id, email, company_name, contact_name, phone, account_id, covered_airports, service_city, country, country_name, status, admin_note, created_at, activated_at, organization,
-              trial_started_at, trial_simulate_ended, billing_company, billing_email,
+              trial_started_at, trial_simulate_ended${tdCol}, billing_company, billing_email,
               pay_account_holder, pay_bank_name, pay_account_number, pay_swift, pay_currency, contract_confirm_exempt
        FROM partners WHERE id = ?`
     ).bind(id).first();
@@ -123,6 +125,7 @@ export async function onRequestGet(context) {
       organization: partner.organization || null,
       trialStartedAt: partner.trial_started_at || null,
       trialSimulateEnded: Number(partner.trial_simulate_ended) === 1,
+      trialDays: partner.trial_days || null,
       hidePassengerData: await getHidePassengerData(env.DB, id),
       billingCompany: partner.billing_company || null,
       billingEmail: partner.billing_email || null,

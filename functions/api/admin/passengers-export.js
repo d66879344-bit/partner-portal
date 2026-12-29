@@ -12,7 +12,7 @@ export async function onRequestGet(context) {
   const to = (url.searchParams.get("to") || "").trim();
 
   const { results } = await env.DB.prepare(
-    `SELECT o.id, o.passenger_name, o.passenger_phone, o.order_date, o.order_number,
+    `SELECT o.id, o.passenger_name, o.passenger_phone, o.order_date, o.order_number, o.pickup, o.dropoff,
             o.partner_id, p.company_name, p.service_city
      FROM orders o
      JOIN partners p ON p.id = o.partner_id
@@ -27,6 +27,8 @@ export async function onRequestGet(context) {
     tripDate: r.order_date,
     orderNumber: r.order_number || r.id,
     companyName: r.company_name,
+    pickup: r.pickup || "",
+    dropoff: r.dropoff || "",
   }));
 
   if (city) passengers = passengers.filter((p) => p.city === city);

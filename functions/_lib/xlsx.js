@@ -215,7 +215,7 @@ function buildXlsx(header, rows, sheetName) {
 
 // Builds a .xlsx file for the admin Passengers export: one row per trip.
 export function buildPassengersXlsx(passengers) {
-  var header = ["Name", "Phone", "City", "Trip date", "Order #", "Partner"];
+  var header = ["Name", "Phone", "City", "Trip date", "Order #", "Partner", "From", "To"];
   var rows = passengers.map(function (p) {
     return [
       p.name || "",
@@ -224,6 +224,8 @@ export function buildPassengersXlsx(passengers) {
       p.tripDate || "",
       p.orderNumber != null ? String(p.orderNumber) : "",
       p.companyName || "",
+      p.pickup || "",
+      p.dropoff || "",
     ];
   });
   return buildXlsx(header, rows, "Passengers");
