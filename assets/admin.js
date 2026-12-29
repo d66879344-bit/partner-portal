@@ -547,6 +547,11 @@
   // Partner detail: the admin can set this partner's own trial length.
   function trialLengthBlockHtml(p) {
     if (!window.TrialInfo) return "";
+    // Older partner-detail responses don't carry trialDays; fall back to the partners list.
+    if (p.trialDays === undefined) {
+      var tli = partners.find(function (x) { return x.id === p.id; });
+      p = Object.assign({}, p, { trialDays: tli ? tli.trialDays : null });
+    }
     var info = TrialInfo.compute(p.trialStartedAt, p.trialSimulateEnded, p.trialDays);
     var line = info.state === "not_started"
       ? "The trial has not started yet: it starts with this partner's first completed order."
