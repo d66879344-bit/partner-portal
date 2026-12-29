@@ -497,14 +497,16 @@
       b.setAttribute("aria-pressed", String(b.getAttribute("data-pview") === partnerView));
     });
     $("pvHiddenNote").hidden = partnerView !== "hidden";
-    $("partnerCountryTabs").hidden = partnerView === "hidden";
+    $("partnerCountryTabs").hidden = false;
   }
   if ($("partnerViewTabs")) $("partnerViewTabs").addEventListener("click", function (e) {
     var b = e.target.closest("[data-pview]");
     if (!b) return;
+    if (partnerView !== b.getAttribute("data-pview")) partnerCountryTab = "";
     partnerView = b.getAttribute("data-pview");
     partnersPage = 1;
     updatePartnerViewTabs();
+    renderPartnerCountryTabs();
     renderPartners();
     syncHash();
   });
@@ -527,7 +529,7 @@
     var fs = $("fStatus").value, ft = $("fTrialState").value, fo = $("fOrganization").value;
     if (partnerView === "hidden" ? !p.hiddenAt : !!p.hiddenAt) return false;
     if (fs && p.status !== fs) return false;
-    if (partnerView !== "hidden" && partnerCountryTab && p.country !== partnerCountryTab) return false;
+    if (partnerCountryTab && p.country !== partnerCountryTab) return false;
     if (ft) {
       var info = window.TrialInfo ? TrialInfo.compute(p.trialStartedAt, p.trialSimulateEnded, p.trialDays) : { state: "not_started" };
       if (info.state !== ft) return false;
@@ -590,14 +592,15 @@
   // many partners are in that country overall, ignoring the other filters.
   function renderPartnerCountryTabs() {
     var byCountry = {};
-    var shown = visiblePartners();
+    var inHidden = partnerView === "hidden";
+    var shown = inHidden ? hiddenPartners() : visiblePartners();
     shown.forEach(function (p) {
       if (!p.country) return;
       if (!byCountry[p.country]) byCountry[p.country] = { name: p.countryName || p.country, count: 0, review: false };
       byCountry[p.country].count++;
-      if (p.pendingDocs > 0) byCountry[p.country].review = true;
+      if (!inHidden && p.pendingDocs > 0) byCountry[p.country].review = true;
     });
-    var anyReview = shown.some(function (p) { return p.pendingDocs > 0; });
+    var anyReview = !inHidden && shown.some(function (p) { return p.pendingDocs > 0; });
     var flagHtml = '<i class="tab-flag" title="Documents waiting for review"></i>';
     var codes = Object.keys(byCountry).sort(function (a, b) {
       return byCountry[a].name.localeCompare(byCountry[b].name);
